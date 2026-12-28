@@ -7,7 +7,7 @@ from scipy.stats import poisson
 
 st.set_page_config(page_title="Analisi Calcio & Value Bet", page_icon="⚽", layout="wide")
 
-API_KEY = "6449e0d34f1dd6f66c9265ed46e461be"
+API_KEY = "306a06e3e43603976221f0ab8f93addd"
 URL_CSV = "https://" + "www." + "football-data" + ".co.uk/mmz4281/"
 URL_API = "https://" + "api." + "the-odds-api" + ".com/v4/sports/"
 
