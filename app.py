@@ -15,6 +15,8 @@ if "storico_squadre" not in st.session_state:
     st.session_state.storico_squadre = {}
 if "ultima_multipla" not in st.session_state:
     st.session_state.ultima_multipla = []
+if "rem_api" not in st.session_state:
+    st.session_state.rem_api = "N/D"
 
 CAMPIONATI = {
     "Italia - Serie A": {"code": "I1", "odds": "soccer_italy_serie_a", "top": True},
@@ -93,6 +95,7 @@ def calcola_kelly(prob_pct, quota, budget):
     euro = round(budget * perc, 2)
     if 0 < euro < 1.0 and budget >= 1.0: euro = 1.0
     return euro, round(perc * 100, 1)
+
 def estrai_q(ev):
     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
     bks = sorted(ev.get('bookmakers', []), key=lambda x: x.get('last_update', ''), reverse=True)
@@ -187,8 +190,9 @@ with tab1:
             st.session_state.storico_squadre[casa] = g_casa + 1
             st.session_state.storico_squadre[trasf] = g_trasf + 1
             st.rerun()
+
 with tab2:
-    st.subheader("Generatore Multipla Auto-Bilanciata (Max 3 volte per squadra)")
+    st.subheader("Generatore Multipla Auto-Bilanciata & Modificabile")
     oggi = (datetime.now(timezone.utc) + timedelta(hours=1)).date()
     d1_col, d2_col = st.columns(2)
     d_da = d1_col.date_input("Dal giorno", value=oggi)
@@ -231,10 +235,11 @@ with tab2:
                                     sc = p + (ev_v * 0.5)
                                     if sc > best_sc:
                                         best_sc = sc
-                                        ms = {"Data": d_ora, "Campionato": nc, "Partita": f"{cc} vs {tc}", "casa": cc, "trasf": tc, "Esito": f"Segno {sg}" if sg in ["1","X","2"] else sg, "Quota": q, "Prob. Quota": f"{pq:.1f}%", "Tua Prob.": f"{p:.1f}%", "p_num": p, "EV": f"+{ev_v:.1f}%"}
+                                        ms = {"Gioca": True, "Data": d_ora, "Campionato": nc, "Partita": f"{cc} vs {tc}", "casa": cc, "trasf": tc, "Esito": f"Segno {sg}" if sg in ["1","X","2"] else sg, "Quota": float(q), "Tua Prob.": f"{p:.1f}%", "p_num": float(p)}
                         if ms: cand.append(ms)
             if not cand:
                 st.warning("Nessuna partita disponibile (o limite 3 giocate raggiunto).")
+                st.session_state.ultima_multipla = []
             else:
                 cand.sort(key=lambda x: x["p_num"], reverse=True)
                 sel, qt, pc = [], 1.0, 1.0
@@ -257,20 +262,48 @@ with tab2:
                             conteggio_temp[t_nome] = conteggio_temp.get(t_nome, 0) + 1
                         break
                 st.session_state.ultima_multipla = sel
-                pit = (1/qt)*100
-                euro_m, perc_m = calcola_kelly(pc * 100, qt, budget)
-                st.success(f"Schedina generata con {len(sel)} partite (Max {max_giocate_sq}/squadra) | Crediti API: {rem_u}")
-                st.table(pd.DataFrame(sel).drop(columns=["p_num", "casa", "trasf"]))
-                m1, m2, m3, m4 = st.columns(4)
-                m1.metric("Quota Totale", f"{qt:.2f}", f"Prob. Quota: {pit:.1f}%")
-                m2.metric("Tua Prob. Combinata", f"{pc*100:.1f}%", f"+{pc*100-pit:.1f}% vs Quota")
-                m3.metric("Puntata Consigliata", f"{euro_m:.2f} €", f"{perc_m}% del budget")
-                m4.metric("Vincita Potenziale", f"{euro_m*qt:.2f} €", f"Netto: +{(euro_m*qt)-euro_m:.2f} €")
+                st.session_state.rem_api = rem_u
 
     if st.session_state.ultima_multipla:
-        if st.button("📌 Conferma Schedina e Aggiorna Conteggio Squadre (+1)"):
-            for it in st.session_state.ultima_multipla:
-                st.session_state.storico_squadre[it["casa"]] = st.session_state.storico_squadre.get(it["casa"], 0) + 1
-                st.session_state.storico_squadre[it["trasf"]] = st.session_state.storico_squadre.get(it["trasf"], 0) + 1
-            st.session_state.ultima_multipla = []
-            st.rerun()
+        st.info(f"✏️ **Modifica la schedina qui sotto** (togli la spunta su 'Gioca' per cancellare una partita o tocca una 'Quota' per cambiarla con quella Sisal) | Crediti API: **{st.session_state.rem_api}**")
+        df_edit = pd.DataFrame(st.session_state.ultima_multipla)
+        edited_df = st.data_editor(
+            df_edit[["Gioca", "Data", "Campionato", "Partita", "Esito", "Quota", "Tua Prob."]],
+            column_config={
+                "Gioca": st.column_config.CheckboxColumn("Gioca", default=True),
+                "Quota": st.column_config.NumberColumn("Quota", min_value=1.01, max_value=50.0, step=0.01, format="%.2f")
+            },
+            disabled=["Data", "Campionato", "Partita", "Esito", "Tua Prob."],
+            hide_index=True,
+            use_container_width=True
+        )
+        
+        # Ricalcolo istantaneo in base alle righe spuntate e alle quote modificate
+        attive = edited_df[edited_df["Gioca"] == True]
+        if len(attive) > 0:
+            qt = 1.0
+            pc = 1.0
+            part_confermate = []
+            for idx, row in attive.iterrows():
+                q_mod = float(row["Quota"])
+                p_orig = float(df_edit.loc[idx, "p_num"])
+                qt *= q_mod
+                pc *= (p_orig / 100.0)
+                part_confermate.append(df_edit.loc[idx].to_dict())
+                
+            pit = (1 / qt) * 100
+            euro_m, perc_m = calcola_kelly(pc * 100, qt, budget)
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Quota Totale", f"{qt:.2f}", f"Prob. Quota: {pit:.1f}%")
+            m2.metric("Tua Prob. Combinata", f"{pc*100:.1f}%", f"{pc*100-pit:+.1f}% vs Quota")
+            m3.metric("Puntata Consigliata", f"{euro_m:.2f} €", f"{perc_m}% del budget")
+            m4.metric("Vincita Potenziale", f"{euro_m*qt:.2f} €", f"Netto: +{(euro_m*qt)-euro_m:.2f} €")
+            
+            if st.button("📌 Conferma Schedina Selezionata e Aggiorna Conteggio (+1)"):
+                for it in part_confermate:
+                    st.session_state.storico_squadre[it["casa"]] = st.session_state.storico_squadre.get(it["casa"], 0) + 1
+                    st.session_state.storico_squadre[it["trasf"]] = st.session_state.storico_squadre.get(it["trasf"], 0) + 1
+                st.session_state.ultima_multipla = []
+                st.rerun()
+        else:
+            st.warning("Hai deselezionato tutte le partite! Spunta almeno una casella 'Gioca'.")
