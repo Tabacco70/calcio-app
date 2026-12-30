@@ -66,7 +66,7 @@ def carica_dati(code):
 @st.cache_data(ttl=10800)
 def scarica_quote(key):
     try:
-        res = requests.get(f"{URL_API}{key}/odds/", params={"apiKey": API_KEY, "regions": "eu", "markets": "h2h,totals,btts", "oddsFormat": "decimal"}, timeout=10)
+        res = requests.get(f"{URL_API}{key}/odds/", params={"apiKey": API_KEY, "regions": "eu", "markets": "h2h,totals", "oddsFormat": "decimal"}, timeout=10)
         if res.status_code == 200:
             return res.json(), res.headers.get('x-requests-remaining', 'N/D')
         return [], f"HTTP {res.status_code}"
@@ -104,7 +104,7 @@ def estrai_q(ev):
     if bks and bks[0].get('last_update'):
         try: agg = (datetime.fromisoformat(bks[0]['last_update'].replace("Z", "+00:00")) + timedelta(hours=1)).strftime("%H:%M")
         except Exception: pass
-    q1, qx, q2, qov, qun, qgg, qng = [], [], [], [], [], [], []
+    q1, qx, q2, qov, qun = [], [], [], [], []
     for b in bks[:5]:
         for m in b.get('markets', []):
             if m['key'] == 'h2h':
@@ -117,18 +117,14 @@ def estrai_q(ev):
                     if o.get('point') == 2.5:
                         if o['name'] == 'Over': qov.append(o['price'])
                         elif o['name'] == 'Under': qun.append(o['price'])
-            elif m['key'] == 'btts':
-                for o in m['outcomes']:
-                    if o['name'].lower() == 'yes': qgg.append(o['price'])
-                    elif o['name'].lower() == 'no': qng.append(o['price'])
     return {
         "1": round(np.mean(q1), 2) if q1 else 0.0,
         "X": round(np.mean(qx), 2) if qx else 0.0,
         "2": round(np.mean(q2), 2) if q2 else 0.0,
         "Over 2.5": round(np.mean(qov), 2) if qov else 0.0,
         "Under 2.5": round(np.mean(qun), 2) if qun else 0.0,
-        "Gol (GG)": round(np.mean(qgg), 2) if qgg else 0.0,
-        "NoGol (NG)": round(np.mean(qng), 2) if qng else 0.0,
+        "Gol (GG)": 0.0,
+        "NoGol (NG)": 0.0,
         "agg": agg
     }
 
@@ -226,7 +222,7 @@ with tab2:
     solo_top = st.checkbox("Scansiona solo Top 6 Campionati (risparmia crediti API)", value=True)
     
     if st.button("🚀 Genera Multipla Ottimizzata", type="primary"):
-        with st.spinner("Analisi partite (1X2, Over/Under, Gol/NoGol)..."):
+        with st.spinner("Analisi partite (1X2, Over/Under)..."):
             cand, rem_u = [], "N/D"
             for nc, inf in CAMPIONATI.items():
                 if solo_top and not inf["top"]: continue
@@ -249,7 +245,7 @@ with tab2:
                             continue
                         res, qev = calcola_prob(df, cc, tc), estrai_q(ev)
                         ms, best_sc = None, -999
-                        for sg in ["1", "X", "2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"]:
+                        for sg in ["1", "X", "2", "Over 2.5", "Under 2.5"]:
                             q, p = qev[sg], res[sg]
                             if q > 1.05:
                                 pq, ev_v = (1/q)*100, ((p/100)*q - 1)*100
@@ -359,8 +355,5 @@ with tab3:
                         lista_pronostici.append({"Data": d_ora, "Campionato": nc.split(" - ")[1], "Partita": f"{cc} vs {tc}", "Miglior Pronostico": f"Segno {miglior_sg}" if miglior_sg in ["1", "X", "2"] else miglior_sg, "Prob. Modello": f"{prob_max:.1f}%", "p_ord": prob_max, "Quota Equa": f"{100/prob_max:.2f}", "Quota Book": f"{q_book:.2f}" if q_book > 1.0 else "N/D", "Vantaggio (EV)": f"{ev_val:+.1f}%" if q_book > 1.0 else "-", "Stato": "🔥 VALUE" if ev_val > 0 else "✅ Solido"})
             if not lista_pronostici:
                 st.warning("Nessuna partita trovata nei Top Campionati per i giorni selezionati.")
-            
             else:
                 lista_pronostici.sort(key=lambda x: x["p_ord"], reverse=True)
-                st.success(f"Trovati {len(lista_pronostici)} pronostici | Crediti API: {rem_u}")
-                st.table(pd.DataFrame(lista_pronostici).drop(columns=["p_ord"]))
