@@ -330,23 +330,19 @@ with tab3:
             oggi_dt = datetime.now(timezone.utc) + timedelta(hours=1)
             limite_dt = oggi_dt + timedelta(days=giorni_avanti)
             lista_pronostici, rem_u = [], "N/D"
-            
             for nc, inf in top_camps.items():
-                if filtro_camp != "Tutti i Top 6" and nc != filtro_camp:
-                    continue
+                if filtro_camp != "Tutti i Top 6" and nc != filtro_camp: continue
                 df = carica_dati(inf["code"])
                 if len(df) < 10: continue
                 sqs = df['HomeTeam'].unique()
                 dati_o, rem = scarica_quote(inf["odds"])
                 if str(rem).isdigit(): rem_u = rem
-                
                 for ev in dati_o:
                     try:
                         dt_it = datetime.fromisoformat(ev.get('commence_time', '').replace("Z", "+00:00")) + timedelta(hours=1)
                         if not (oggi_dt <= dt_it <= limite_dt): continue
                         d_ora = dt_it.strftime("%d/%m %H:%M")
                     except Exception: continue
-                    
                     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
                     cc = next((s for s in sqs if norm(s) in ha or ha in norm(s)), None)
                     tc = next((s for s in sqs if norm(s) in aa or aa in norm(s)), None)
@@ -356,17 +352,11 @@ with tab3:
                         elif filtro_merc == "Solo Over/Under 2.5": mercati_ok = ["Over 2.5", "Under 2.5"]
                         elif filtro_merc == "Solo Gol/NoGol": mercati_ok = ["Gol (GG)", "NoGol (NG)"]
                         else: mercati_ok = ["1", "X", "2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"]
-                        
                         miglior_sg = max(mercati_ok, key=lambda m: res[m])
                         prob_max = res[miglior_sg]
                         q_book = qev[miglior_sg]
                         ev_val = ((prob_max / 100.0) * q_book - 1) * 100 if q_book > 1.0 else 0.0
-                        
-                                            lista_pronostici.append({"Data": d_ora, "Campionato": nc.split(" - ")[1], "Partita": f"{cc} vs {tc}", "Miglior Pronostico": f"Segno {miglior_sg}" if miglior_sg in ["1", "X", "2"] else miglior_sg, "Prob. Modello": f"{prob_max:.1f}%", "p_ord": prob_max, "Quota Equa": f"{100/prob_max:.2f}", "Quota Book": f"{q_book:.2f}" if q_book > 1.0 else "N/D", "Vantaggio (EV)": f"{ev_val:+.1f}%" if q_book > 1.0 else "-", "Stato": "🔥 VALUE" if ev_val > 0 else "✅ Solido"})
+                        lista_pronostici.append({"Data": d_ora, "Campionato": nc.split(" - ")[1], "Partita": f"{cc} vs {tc}", "Miglior Pronostico": f"Segno {miglior_sg}" if miglior_sg in ["1", "X", "2"] else miglior_sg, "Prob. Modello": f"{prob_max:.1f}%", "p_ord": prob_max, "Quota Equa": f"{100/prob_max:.2f}", "Quota Book": f"{q_book:.2f}" if q_book > 1.0 else "N/D", "Vantaggio (EV)": f"{ev_val:+.1f}%" if q_book > 1.0 else "-", "Stato": "🔥 VALUE" if ev_val > 0 else "✅ Solido"})
             if not lista_pronostici:
                 st.warning("Nessuna partita trovata nei Top Campionati per i giorni selezionati.")
             else:
-                lista_pronostici.sort(key=lambda x: x["p_ord"], reverse=True)
-                st.success(f"Trovati {len(lista_pronostici)} pronostici | Crediti API: {rem_u}")
-                st.table(pd.DataFrame(lista_pronostici).drop(columns=["p_ord"]))
-
