@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import requests
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, date
 from scipy.stats import poisson
 
 st.set_page_config(page_title="Analisi Calcio & Value Bet", page_icon="⚽", layout="wide")
@@ -11,13 +11,61 @@ API_KEY = "306a06e3e43603976221f0ab8f93addd"
 URL_CSV = "https://" + "www." + "football-data" + ".co.uk/mmz4281/"
 URL_API = "https://" + "api." + "the-odds-api" + ".com/v4/sports/"
 
+def carica_da_url():
+    dati = {}
+    raw = st.query_params.get("g", "")
+    if raw:
+        for p in raw.split(","):
+            if ":" in p:
+                k, v = p.split(":", 1)
+                if k.strip() and v.strip().isdigit():
+                    dati[k.strip()] = int(v.strip())
+    return dati
+
+def carica_spese_da_url():
+    spese = []
+    raw = st.query_params.get("s", "")
+    if raw:
+        for item in raw.split(";"):
+            parti = item.split("|")
+            if len(parti) == 4:
+                try:
+                    spese.append({
+                        "Data": date.fromisoformat(parti[0]),
+                        "Descrizione": parti[1],
+                        "Speso (€)": float(parti[2]),
+                        "Vinto (€)": float(parti[3])
+                    })
+                except Exception:
+                    pass
+    return spese
+
+def salva_tutto_su_url():
+    pulito = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
+    if pulito:
+        st.query_params["g"] = ",".join([f"{k}:{v}" for k, v in pulito.items()])
+    elif "g" in st.query_params:
+        del st.query_params["g"]
+    
+    if st.session_state.registro_spese:
+        righe_str = []
+        for r in st.session_state.registro_spese:
+            d_str = r["Data"].isoformat() if isinstance(r["Data"], date) else str(r["Data"])
+            desc = str(r["Descrizione"]).replace("|", "-").replace(";", ",")
+            righe_str.append(f"{d_str}|{desc}|{r['Speso (€)']:.2f}|{r['Vinto (€)']:.2f}")
+        st.query_params["s"] = ";".join(righe_str)
+    elif "s" in st.query_params:
+        del st.query_params["s"]
+
 if "storico_squadre" not in st.session_state:
-    st.session_state.storico_squadre = {}
+    st.session_state.storico_squadre = carica_da_url()
+if "registro_spese" not in st.session_state:
+    st.session_state.registro_spese = carica_spese_da_url()
 if "ultima_multipla" not in st.session_state:
     st.session_state.ultima_multipla = []
 if "rem_api" not in st.session_state:
     st.session_state.rem_api = "N/D"
-
+# FINE BLOCCO 1
 CAMPIONATI = {
     "Italia - Serie A": {"code": "I1", "odds": "soccer_italy_serie_a", "top": True},
     "Italia - Serie B": {"code": "I2", "odds": "soccer_italy_serie_b", "top": False},
@@ -97,6 +145,7 @@ def calcola_kelly(prob_pct, quota, budget):
     euro = round(budget * perc, 2)
     if 0 < euro < 1.0 and budget >= 1.0: euro = 1.0
     return euro, round(perc * 100, 1)
+# FINE BLOCCO 2
 def estrai_q(ev):
     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
     bks = sorted(ev.get('bookmakers', []), key=lambda x: x.get('last_update', ''), reverse=True)
@@ -117,16 +166,16 @@ def estrai_q(ev):
                     if o.get('point') == 2.5:
                         if o['name'] == 'Over': qov.append(o['price'])
                         elif o['name'] == 'Under': qun.append(o['price'])
-    return {
-        "1": round(np.mean(q1), 2) if q1 else 0.0,
-        "X": round(np.mean(qx), 2) if qx else 0.0,
-        "2": round(np.mean(q2), 2) if q2 else 0.0,
-        "Over 2.5": round(np.mean(qov), 2) if qov else 0.0,
-        "Under 2.5": round(np.mean(qun), 2) if qun else 0.0,
-        "Gol (GG)": 0.0,
-        "NoGol (NG)": 0.0,
-        "agg": agg
-    }
+    return {"1": round(np.mean(q1), 2) if q1 else 0.0, "X": round(np.mean(qx), 2) if qx else 0.0, "2": round(np.mean(q2), 2) if q2 else 0.0, "Over 2.5": round(np.mean(qov), 2) if qov else 0.0, "Under 2.5": round(np.mean(qun), 2) if qun else 0.0, "Gol (GG)": 0.0, "NoGol (NG)": 0.0, "agg": agg}
+
+def mostra_riepilogo_giocate(max_g):
+    attivi = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
+    with st.expander(f"📋 Le tue giocate in memoria ({len(attivi)} squadre registrate)", expanded=False):
+        if not attivi:
+            st.caption("Nessuna giocata registrata finora.")
+        else:
+            righe_st = [{"Squadra": k, "Giocate": f"{v}/{max_g}", "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"} for k, v in sorted(attivi.items(), key=lambda x: x[1], reverse=True)]
+            st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
 
 st.title("⚽ Analisi Calcio & Value Bet")
 
@@ -134,10 +183,10 @@ budget = st.sidebar.number_input("💰 Budget Iniziale (€)", min_value=1.0, va
 max_giocate_sq = st.sidebar.number_input("🛑 Max giocate per squadra", min_value=1, max_value=10, value=3, step=1)
 
 st.sidebar.markdown("---")
-st.sidebar.subheader("📋 Registro Squadre Giocate")
+st.sidebar.subheader("📋 Modifica Manuale Giocate")
 st.sidebar.caption("Es: Inter: 2, Arsenal: 3")
 testo_iniziale = ", ".join([f"{k}: {v}" for k, v in st.session_state.storico_squadre.items() if v > 0])
-input_storico = st.sidebar.text_area("Conteggio attuale:", value=testo_iniziale, height=80)
+input_storico = st.sidebar.text_area("Conteggio:", value=testo_iniziale, height=80)
 
 nuovo_storico = {}
 for pezzo in input_storico.split(","):
@@ -146,19 +195,23 @@ for pezzo in input_storico.split(","):
         nome_s = nome_s.strip()
         if nome_s and num_s.strip().isdigit():
             nuovo_storico[nome_s] = int(num_s.strip())
-st.session_state.storico_squadre = nuovo_storico
+if nuovo_storico != st.session_state.storico_squadre:
+    st.session_state.storico_squadre = nuovo_storico
+    salva_tutto_su_url()
 
-if st.sidebar.button("🗑️ Azzera Registro Squadre"):
+if st.sidebar.button("🗑️ Azzera Tutte le Giocate"):
     st.session_state.storico_squadre = {}
+    salva_tutto_su_url()
     st.rerun()
 
 if st.sidebar.button("🔄 Svuota Cache Quote"):
     st.cache_data.clear()
     st.sidebar.success("Cache svuotata!")
 
-tab1, tab2, tab3 = st.tabs(["🔍 Verifica Sisal (0 Crediti)", "🤖 Multipla Auto", "🏆 Migliori Pronostici Top"])
+tab1, tab2, tab3, tab4 = st.tabs(["🔍 Verifica Sisal", "🤖 Multipla Auto", "🏆 Top Pronostici", "💶 Spese & Bilancio"])
 
 with tab1:
+    mostra_riepilogo_giocate(max_giocate_sq)
     st.subheader("Confronto Statistico con Quote Sisal / Bookmaker")
     camp = st.selectbox("Seleziona Campionato", list(CAMPIONATI.keys()))
     df_c = carica_dati(CAMPIONATI[camp]["code"])
@@ -167,25 +220,21 @@ with tab1:
         c1, c2 = st.columns(2)
         casa = c1.selectbox("Squadra Casa", sq, index=0)
         trasf = c2.selectbox("Squadra Ospite", sq, index=1 if len(sq)>1 else 0)
-        
         g_casa = st.session_state.storico_squadre.get(casa, 0)
         g_trasf = st.session_state.storico_squadre.get(trasf, 0)
         if g_casa >= max_giocate_sq or g_trasf >= max_giocate_sq:
             st.warning(f"⚠️ Limite raggiunto ({max_giocate_sq}): {casa} ({g_casa}/{max_giocate_sq}) | {trasf} ({g_trasf}/{max_giocate_sq})")
         else:
             st.caption(f"Conteggio attuale: {casa} ({g_casa}/{max_giocate_sq}) | {trasf} ({g_trasf}/{max_giocate_sq})")
-
         qc1, qc2, qc3, qc4, qc5 = st.columns(5)
         q_1 = qc1.number_input("Quota 1", min_value=0.0, step=0.05)
         q_x = qc2.number_input("Quota X", min_value=0.0, step=0.05)
         q_2 = qc3.number_input("Quota 2", min_value=0.0, step=0.05)
         q_ov = qc4.number_input("Over 2.5", min_value=0.0, step=0.05)
         q_un = qc5.number_input("Under 2.5", min_value=0.0, step=0.05)
-
         qg1, qg2, _ = st.columns([1, 1, 3])
         q_gg = qg1.number_input("Gol (GG)", min_value=0.0, step=0.05)
         q_ng = qg2.number_input("NoGol (NG)", min_value=0.0, step=0.05)
-        
         col_b1, col_b2 = st.columns(2)
         if col_b1.button("Calcola Probabilità e Verifica Quote", type="primary"):
             if casa == trasf:
@@ -194,12 +243,7 @@ with tab1:
                 res = calcola_prob(df_c, casa, trasf)
                 st.info(f"Gol Attesi: {casa} {res['gac']:.2f} - {res['gat']:.2f} {trasf} | Risultato Esatto: {res['ris']} ({res['pr']:.1f}%)")
                 righe = []
-                mercati_verifica = [
-                    ("Segno 1", res["1"], q_1), ("Segno X", res["X"], q_x), ("Segno 2", res["2"], q_2),
-                    ("Over 2.5", res["Over 2.5"], q_ov), ("Under 2.5", res["Under 2.5"], q_un),
-                    ("Gol (GG)", res["Gol (GG)"], q_gg), ("NoGol (NG)", res["NoGol (NG)"], q_ng)
-                ]
-                for nm, pm, qb in mercati_verifica:
+                for nm, pm, qb in [("Segno 1", res["1"], q_1), ("Segno X", res["X"], q_x), ("Segno 2", res["2"], q_2), ("Over 2.5", res["Over 2.5"], q_ov), ("Under 2.5", res["Under 2.5"], q_un), ("Gol (GG)", res["Gol (GG)"], q_gg), ("NoGol (NG)", res["NoGol (NG)"], q_ng)]:
                     pq_book = round((1/qb)*100, 1) if qb > 1.0 else 0.0
                     diff = round(pm - pq_book, 1) if qb > 1.0 else 0.0
                     euro, perc = calcola_kelly(pm, qb, budget) if (qb > 1.0 and diff > 0) else (0.0, 0.0)
@@ -208,8 +252,11 @@ with tab1:
         if col_b2.button("✅ Registra Giocata su queste 2 Squadre (+1)"):
             st.session_state.storico_squadre[casa] = g_casa + 1
             st.session_state.storico_squadre[trasf] = g_trasf + 1
+            salva_tutto_su_url()
             st.rerun()
+# FINE BLOCCO 3
 with tab2:
+    mostra_riepilogo_giocate(max_giocate_sq)
     st.subheader("Generatore Multipla Auto-Bilanciata & Modificabile")
     oggi = (datetime.now(timezone.utc) + timedelta(hours=1)).date()
     d1_col, d2_col = st.columns(2)
@@ -220,9 +267,8 @@ with tab2:
     min_pm = s2.slider("Prob. Min Tua %", 45, 90, 65, 5)
     target_pcomb = s3.slider("Prob. Combinata Min % (Auto N. Partite)", 15, 70, 35, 5)
     solo_top = st.checkbox("Scansiona solo Top 6 Campionati (risparmia crediti API)", value=True)
-    
     if st.button("🚀 Genera Multipla Ottimizzata", type="primary"):
-        with st.spinner("Analisi partite (1X2, Over/Under)..."):
+        with st.spinner("Analisi partite..."):
             cand, rem_u = [], "N/D"
             for nc, inf in CAMPIONATI.items():
                 if solo_top and not inf["top"]: continue
@@ -241,8 +287,7 @@ with tab2:
                     cc = next((s for s in sqs if norm(s) in ha or ha in norm(s)), None)
                     tc = next((s for s in sqs if norm(s) in aa or aa in norm(s)), None)
                     if cc and tc and cc != tc:
-                        if st.session_state.storico_squadre.get(cc, 0) >= max_giocate_sq or st.session_state.storico_squadre.get(tc, 0) >= max_giocate_sq:
-                            continue
+                        if st.session_state.storico_squadre.get(cc, 0) >= max_giocate_sq or st.session_state.storico_squadre.get(tc, 0) >= max_giocate_sq: continue
                         res, qev = calcola_prob(df, cc, tc), estrai_q(ev)
                         ms, best_sc = None, -999
                         for sg in ["1", "X", "2", "Over 2.5", "Under 2.5"]:
@@ -256,7 +301,7 @@ with tab2:
                                         ms = {"Gioca": True, "Data": d_ora, "Campionato": nc, "Partita": f"{cc} vs {tc}", "casa": cc, "trasf": tc, "Esito": f"Segno {sg}" if sg in ["1","X","2"] else sg, "Quota": float(q), "Tua Prob.": f"{p:.1f}%", "p_num": float(p)}
                         if ms: cand.append(ms)
             if not cand:
-                st.warning("Nessuna partita disponibile (o limite 3 giocate raggiunto).")
+                st.warning("Nessuna partita disponibile.")
                 st.session_state.ultima_multipla = []
             else:
                 cand.sort(key=lambda x: x["p_num"], reverse=True)
@@ -264,18 +309,15 @@ with tab2:
                 conteggio_temp = dict(st.session_state.storico_squadre)
                 for it in cand:
                     c_nome, t_nome = it["casa"], it["trasf"]
-                    if conteggio_temp.get(c_nome, 0) >= max_giocate_sq or conteggio_temp.get(t_nome, 0) >= max_giocate_sq:
-                        continue
+                    if conteggio_temp.get(c_nome, 0) >= max_giocate_sq or conteggio_temp.get(t_nome, 0) >= max_giocate_sq: continue
                     npc, nqt = pc * (it["p_num"] / 100.0), qt * it["Quota"]
                     if npc >= (target_pcomb / 100.0) and (npc * 100) > (100 / nqt):
-                        sel.append(it)
-                        qt, pc = nqt, npc
+                        sel.append(it); qt, pc = nqt, npc
                         conteggio_temp[c_nome] = conteggio_temp.get(c_nome, 0) + 1
                         conteggio_temp[t_nome] = conteggio_temp.get(t_nome, 0) + 1
                     else:
                         if not sel:
-                            sel.append(it)
-                            qt, pc = nqt, npc
+                            sel.append(it); qt, pc = nqt, npc
                             conteggio_temp[c_nome] = conteggio_temp.get(c_nome, 0) + 1
                             conteggio_temp[t_nome] = conteggio_temp.get(t_nome, 0) + 1
                         break
@@ -304,78 +346,54 @@ with tab2:
             m2.metric("Tua Prob. Combinata", f"{pc*100:.1f}%", f"{pc*100-pit:+.1f}% vs Quota")
             m3.metric("Puntata Consigliata", f"{euro_m:.2f} €", f"{perc_m}% del budget")
             m4.metric("Vincita Potenziale", f"{euro_m*qt:.2f} €", f"Netto: +{(euro_m*qt)-euro_m:.2f} €")
-            if st.button("📌 Conferma Schedina e Aggiorna Conteggio (+1)"):
+            if st.button("📌 Conferma Schedina (+1 Squadre e Registra Spesa)"):
                 for it in part_confermate:
                     st.session_state.storico_squadre[it["casa"]] = st.session_state.storico_squadre.get(it["casa"], 0) + 1
                     st.session_state.storico_squadre[it["trasf"]] = st.session_state.storico_squadre.get(it["trasf"], 0) + 1
+                st.session_state.registro_spese.append({"Data": date.today(), "Descrizione": f"Multipla {len(part_confermate)} eventi (Q.{qt:.2f})", "Speso (€)": float(euro_m), "Vinto (€)": 0.0})
+                salva_tutto_su_url()
                 st.session_state.ultima_multipla = []
                 st.rerun()
         else:
             st.warning("Spunta almeno una casella 'Gioca'.")
 
 with tab3:
+    mostra_riepilogo_giocate(max_giocate_sq)
     st.subheader("🏆 Migliori Pronostici dei Maggiori Campionati Europei")
     top_camps = {k: v for k, v in CAMPIONATI.items() if v["top"]}
     f1, f2, f3 = st.columns(3)
     filtro_camp = f1.selectbox("Filtra Campionato", ["Tutti i Top 6"] + list(top_camps.keys()))
     filtro_merc = f2.selectbox("Filtra Mercato", ["Tutti i mercati", "Solo 1X2", "Solo Over/Under 2.5", "Solo Gol/NoGol"])
     giorni_avanti = f3.slider("Prossimi giorni", 1, 14, 7)
-
     if st.button("📊 Mostra Migliori Pronostici Top Campionati", type="primary"):
-        with st.spinner("Elaborazione classifiche e pronostici dei maggiori campionati..."):
+        with st.spinner("Elaborazione classifiche..."):
             oggi_dt = datetime.now(timezone.utc) + timedelta(hours=1)
             limite_dt = oggi_dt + timedelta(days=giorni_avanti)
             lista_pronostici, rem_u = [], "N/D"
             for nc, inf in top_camps.items():
-                if filtro_camp != "Tutti i Top 6" and nc != filtro_camp:
-                    continue
+                if filtro_camp != "Tutti i Top 6" and nc != filtro_camp: continue
                 df = carica_dati(inf["code"])
-                if len(df) < 10:
-                    continue
+                if len(df) < 10: continue
                 sqs = df['HomeTeam'].unique()
                 dati_o, rem = scarica_quote(inf["odds"])
-                if str(rem).isdigit():
-                    rem_u = rem
+                if str(rem).isdigit(): rem_u = rem
                 for ev in dati_o:
                     try:
                         dt_it = datetime.fromisoformat(ev.get('commence_time', '').replace("Z", "+00:00")) + timedelta(hours=1)
-                        if not (oggi_dt <= dt_it <= limite_dt):
-                            continue
+                        if not (oggi_dt <= dt_it <= limite_dt): continue
                         d_ora = dt_it.strftime("%d/%m %H:%M")
-                    except Exception:
-                        continue
+                    except Exception: continue
                     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
                     cc = next((s for s in sqs if norm(s) in ha or ha in norm(s)), None)
                     tc = next((s for s in sqs if norm(s) in aa or aa in norm(s)), None)
                     if cc and tc and cc != tc:
+                        gc, gt = st.session_state.storico_squadre.get(cc, 0), st.session_state.storico_squadre.get(tc, 0)
+                        if gc >= max_giocate_sq or gt >= max_giocate_sq: continue
                         res, qev = calcola_prob(df, cc, tc), estrai_q(ev)
-                        if filtro_merc == "Solo 1X2":
-                            mercati_ok = ["1", "X", "2"]
-                        elif filtro_merc == "Solo Over/Under 2.5":
-                            mercati_ok = ["Over 2.5", "Under 2.5"]
-                        elif filtro_merc == "Solo Gol/NoGol":
-                            mercati_ok = ["Gol (GG)", "NoGol (NG)"]
-                        else:
-                            mercati_ok = ["1", "X", "2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"]
+                        if filtro_merc == "Solo 1X2": mercati_ok = ["1", "X", "2"]
+                        elif filtro_merc == "Solo Over/Under 2.5": mercati_ok = ["Over 2.5", "Under 2.5"]
+                        elif filtro_merc == "Solo Gol/NoGol": mercati_ok = ["Gol (GG)", "NoGol (NG)"]
+                        else: mercati_ok = ["1", "X", "2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"]
                         miglior_sg = max(mercati_ok, key=lambda m: res[m])
-                        prob_max = res[miglior_sg]
-                        q_book = qev[miglior_sg]
+                        prob_max, q_book = res[miglior_sg], qev[miglior_sg]
                         ev_val = ((prob_max / 100.0) * q_book - 1) * 100 if q_book > 1.0 else 0.0
-                        lista_pronostici.append({
-                            "Data": d_ora,
-                            "Campionato": nc.split(" - ")[1],
-                            "Partita": f"{cc} vs {tc}",
-                            "Miglior Pronostico": f"Segno {miglior_sg}" if miglior_sg in ["1", "X", "2"] else miglior_sg,
-                            "Prob. Modello": f"{prob_max:.1f}%",
-                            "p_ord": prob_max,
-                            "Quota Equa": f"{100/prob_max:.2f}",
-                            "Quota Book": f"{q_book:.2f}" if q_book > 1.0 else "N/D",
-                            "Vantaggio (EV)": f"{ev_val:+.1f}%" if q_book > 1.0 else "-",
-                            "Stato": "🔥 VALUE" if ev_val > 0 else "✅ Solido"
-                        })
-            if not lista_pronostici:
-                st.warning("Nessuna partita trovata.")
-            else:
-                lista_pronostici.sort(key=lambda x: x["p_ord"], reverse=True)
-                st.success(f"Trovati {len(lista_pronostici)} pronostici | Crediti API: {rem_u}")
-                st.dataframe(pd.DataFrame(lista_pronostici).drop(columns=["p_ord"]), hide_index=True, use_container_width=True)
