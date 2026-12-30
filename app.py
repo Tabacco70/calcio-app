@@ -46,7 +46,6 @@ def salva_tutto_su_url():
         st.query_params["g"] = ",".join([f"{k}:{v}" for k, v in pulito.items()])
     elif "g" in st.query_params:
         del st.query_params["g"]
-    
     if st.session_state.registro_spese:
         righe_str = []
         for r in st.session_state.registro_spese:
@@ -65,7 +64,6 @@ if "ultima_multipla" not in st.session_state:
     st.session_state.ultima_multipla = []
 if "rem_api" not in st.session_state:
     st.session_state.rem_api = "N/D"
-# FINE BLOCCO 1
 CAMPIONATI = {
     "Italia - Serie A": {"code": "I1", "odds": "soccer_italy_serie_a", "top": True},
     "Italia - Serie B": {"code": "I2", "odds": "soccer_italy_serie_b", "top": False},
@@ -145,7 +143,6 @@ def calcola_kelly(prob_pct, quota, budget):
     euro = round(budget * perc, 2)
     if 0 < euro < 1.0 and budget >= 1.0: euro = 1.0
     return euro, round(perc * 100, 1)
-# FINE BLOCCO 2
 def estrai_q(ev):
     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
     bks = sorted(ev.get('bookmakers', []), key=lambda x: x.get('last_update', ''), reverse=True)
@@ -254,7 +251,6 @@ with tab1:
             st.session_state.storico_squadre[trasf] = g_trasf + 1
             salva_tutto_su_url()
             st.rerun()
-# FINE BLOCCO 3
 with tab2:
     mostra_riepilogo_giocate(max_giocate_sq)
     st.subheader("Generatore Multipla Auto-Bilanciata & Modificabile")
@@ -356,7 +352,6 @@ with tab2:
                 st.rerun()
         else:
             st.warning("Spunta almeno una casella 'Gioca'.")
-
 with tab3:
     mostra_riepilogo_giocate(max_giocate_sq)
     st.subheader("🏆 Migliori Pronostici dei Maggiori Campionati Europei")
@@ -397,3 +392,69 @@ with tab3:
                         miglior_sg = max(mercati_ok, key=lambda m: res[m])
                         prob_max, q_book = res[miglior_sg], qev[miglior_sg]
                         ev_val = ((prob_max / 100.0) * q_book - 1) * 100 if q_book > 1.0 else 0.0
+                        lista_pronostici.append({"Seleziona": True, "Data": d_ora, "Campionato": nc.split(" - ")[1], "Partita": f"{cc} vs {tc}", "casa": cc, "trasf": tc, "Giocate": f"{gc}/{max_giocate_sq} - {gt}/{max_giocate_sq}", "Pronostico": f"Segno {miglior_sg}" if miglior_sg in ["1", "X", "2"] else miglior_sg, "Prob.": f"{prob_max:.1f}%", "p_ord": prob_max, "Q. Equa": f"{100/prob_max:.2f}", "Q. Book": f"{q_book:.2f}" if q_book > 1.0 else "N/D", "EV": f"{ev_val:+.1f}%" if q_book > 1.0 else "-"})
+            lista_pronostici.sort(key=lambda x: x["p_ord"], reverse=True)
+            st.session_state["pronostici_top"] = lista_pronostici
+            st.session_state["rem_top"] = rem_u
+
+    if st.session_state.get("pronostici_top"):
+        lista_p = st.session_state["pronostici_top"]
+        st.success(f"Trovati {len(lista_p)} pronostici | Crediti API: {st.session_state.get('rem_top', 'N/D')}")
+        df_top = pd.DataFrame(lista_p)
+        edited_top = st.data_editor(df_top[["Seleziona", "Data", "Campionato", "Partita", "Giocate", "Pronostico", "Prob.", "Q. Equa", "Q. Book", "EV"]], column_config={"Seleziona": st.column_config.CheckboxColumn("Seleziona", default=True)}, disabled=["Data", "Campionato", "Partita", "Giocate", "Pronostico", "Prob.", "Q. Equa", "Q. Book", "EV"], hide_index=True, use_container_width=True, key="editor_top")
+        selezionate_top = edited_top[edited_top["Seleziona"] == True]
+        if len(selezionate_top) > 0 and st.button("📌 Registra Giocate Selezionate (+1)", key="reg_top"):
+            for idx in selezionate_top.index:
+                c_n, t_n = df_top.loc[idx, "casa"], df_top.loc[idx, "trasf"]
+                st.session_state.storico_squadre[c_n] = st.session_state.storico_squadre.get(c_n, 0) + 1
+                st.session_state.storico_squadre[t_n] = st.session_state.storico_squadre.get(t_n, 0) + 1
+            salva_tutto_su_url()
+            st.session_state["pronostici_top"] = []
+            st.rerun()
+
+with tab4:
+    st.subheader("💶 Registro Spese & Bilancio Giocate")
+    with st.form("nuova_spesa", clear_on_submit=True):
+        sp1, sp2, sp3, sp4 = st.columns(4)
+        sp_data = sp1.date_input("Data giocata", value=date.today())
+        sp_desc = sp2.text_input("Descrizione (es. Multipla Serie A)", value="Giocata Calcio")
+        sp_euro = sp3.number_input("Speso (€)", min_value=0.0, value=5.0, step=1.0)
+        sp_vinto = sp4.number_input("Vinto (€)", min_value=0.0, value=0.0, step=1.0)
+        if st.form_submit_button("➕ Aggiungi al Registro"):
+            st.session_state.registro_spese.append({"Data": sp_data, "Descrizione": sp_desc, "Speso (€)": float(sp_euro), "Vinto (€)": float(sp_vinto)})
+            salva_tutto_su_url()
+            st.rerun()
+
+    st.markdown("---")
+    tipo_filtro = st.radio("Periodo di calcolo bilancio:", ["Dall'inizio (Totale)", "Da data a data specifica"], horizontal=True)
+    lista_spese = st.session_state.registro_spese
+    if lista_spese:
+        df_sp = pd.DataFrame(lista_spese)
+        df_sp["Data"] = pd.to_datetime(df_sp["Data"]).dt.date
+        if tipo_filtro == "Da data a data specifica":
+            fd1, fd2 = st.columns(2)
+            sp_da = fd1.date_input("Dal giorno", value=date.today() - timedelta(days=30), key="sp_da")
+            sp_a = fd2.date_input("Al giorno", value=date.today(), key="sp_a")
+            df_filtrato = df_sp[(df_sp["Data"] >= sp_da) & (df_sp["Data"] <= sp_a)]
+        else:
+            df_filtrato = df_sp
+        tot_speso = df_filtrato["Speso (€)"].sum()
+        tot_vinto = df_filtrato["Vinto (€)"].sum()
+        netto = tot_vinto - tot_speso
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Totale Speso", f"{tot_speso:.2f} €")
+        k2.metric("Totale Incassato", f"{tot_vinto:.2f} €")
+        k3.metric("Bilancio Netto", f"{netto:+.2f} €", delta=f"{netto:+.2f} €")
+        st.caption("Modifica importi vinti o elimina righe direttamente nella tabella:")
+        df_sp_edit = st.data_editor(df_filtrato, num_rows="dynamic", use_container_width=True, key="editor_spese")
+        if st.button("💾 Salva Modifiche Tabella Spese"):
+            if tipo_filtro == "Dall'inizio (Totale)":
+                st.session_state.registro_spese = df_sp_edit.to_dict("records")
+            else:
+                altre = df_sp[(df_sp["Data"] < sp_da) | (df_sp["Data"] > sp_a)]
+                st.session_state.registro_spese = pd.concat([altre, df_sp_edit], ignore_index=True).to_dict("records")
+            salva_tutto_su_url()
+            st.success("Registro spese salvato!")
+            st.rerun()
+    else:
+        st.info("Nessuna spesa registrata finora. Usa il modulo qui sopra per inserire la tua prima giocata!")
