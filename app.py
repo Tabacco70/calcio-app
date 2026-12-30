@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import requests
+import json
 from datetime import datetime, timezone, timedelta, date
 from scipy.stats import poisson
 
@@ -28,13 +29,16 @@ def carica_spese_da_url():
     if raw:
         for item in raw.split(";"):
             parti = item.split("|")
-            if len(parti) == 4:
+            if len(parti) >= 4:
                 try:
                     spese.append({
                         "Data": date.fromisoformat(parti[0]),
                         "Descrizione": parti[1],
                         "Speso (€)": float(parti[2]),
-                        "Vinto (€)": float(parti[3])
+                        "Vinto (€)": float(parti[3]),
+                        "Potenziale (€)": float(parti[4]) if len(parti) > 4 else 0.0,
+                        "Stato": parti[5] if len(parti) > 5 else "⏳ In corso",
+                        "Dettagli": parti[6] if len(parti) > 6 else ""
                     })
                 except Exception:
                     pass
@@ -51,7 +55,10 @@ def salva_tutto_su_url():
         for r in st.session_state.registro_spese:
             d_str = r["Data"].isoformat() if isinstance(r["Data"], date) else str(r["Data"])
             desc = str(r["Descrizione"]).replace("|", "-").replace(";", ",")
-            righe_str.append(f"{d_str}|{desc}|{r['Speso (€)']:.2f}|{r['Vinto (€)']:.2f}")
+            stato = str(r.get("Stato", "⏳ In corso")).replace("|", "-").replace(";", ",")
+            dett = str(r.get("Dettagli", "")).replace("|", "-").replace(";", ",")
+            pot = float(r.get("Potenziale (€)", 0.0))
+            righe_str.append(f"{d_str}|{desc}|{r['Speso (€)']:.2f}|{r['Vinto (€)']:.2f}|{pot:.2f}|{stato}|{dett}")
         st.query_params["s"] = ";".join(righe_str)
     elif "s" in st.query_params:
         del st.query_params["s"]
@@ -104,7 +111,9 @@ def norm(n): return MAPPA.get(n, n).lower()
 def carica_dati(code):
     for s in ["2627", "2526"]:
         try:
-            df = pd.read_csv(f"{URL_CSV}{s}/{code}.csv")[['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG']].dropna()
+            df = pd.read_csv(f"{URL_CSV}{s}/{code}.csv")
+            cols = [c for c in ['Date', 'HomeTeam', 'AwayTeam', 'FTHG', 'FTAG'] if c in df.columns]
+            df = df[cols].dropna()
             if len(df) > 10: return df
         except Exception: continue
     return pd.DataFrame()
@@ -143,6 +152,62 @@ def calcola_kelly(prob_pct, quota, budget):
     euro = round(budget * perc, 2)
     if 0 < euro < 1.0 and budget >= 1.0: euro = 1.0
     return euro, round(perc * 100, 1)
+def verifica_esito_singolo(df, casa, trasf, esito, data_giocata):
+    m = df[(df['HomeTeam'] == casa) & (df['AwayTeam'] == trasf)]
+    if len(m) == 0:
+        return "IN_CORSO"
+    riga = m.iloc[-1]
+    if 'Date' in df.columns:
+        try:
+            d_match = pd.to_datetime(riga['Date'], dayfirst=True).date()
+            if d_match < data_giocata:
+                return "IN_CORSO"
+        except Exception:
+            pass
+    hg, ag = int(riga['FTHG']), int(riga['FTAG'])
+    es = esito.replace("Segno ", "").strip()
+    if es == "1": ok = (hg > ag)
+    elif es == "X": ok = (hg == ag)
+    elif es == "2": ok = (hg < ag)
+    elif es == "Over 2.5": ok = ((hg + ag) > 2)
+    elif es == "Under 2.5": ok = ((hg + ag) <= 2)
+    elif es == "Gol (GG)": ok = (hg > 0 and ag > 0)
+    elif es == "NoGol (NG)": ok = (hg == 0 or ag == 0)
+    else: return "IN_CORSO"
+    return "VINTA" if ok else "PERSA"
+
+def controlla_tutte_le_giocate():
+    st.cache_data.clear()
+    aggiornate = 0
+    for r in st.session_state.registro_spese:
+        dett = str(r.get("Dettagli", "")).strip()
+        if not dett or r.get("Stato") in ["✅ VINTA", "❌ PERSA"]:
+            continue
+        eventi = dett.split("~")
+        stati_ev = []
+        for ev in eventi:
+            parti = ev.split("^")
+            if len(parti) == 4:
+                code, casa, trasf, esito = parti
+                df = carica_dati(code)
+                if not df.empty:
+                    stati_ev.append(verifica_esito_singolo(df, casa, trasf, esito, r["Data"]))
+                else:
+                    stati_ev.append("IN_CORSO")
+        if not stati_ev:
+            continue
+        if "PERSA" in stati_ev:
+            r["Stato"] = "❌ PERSA"
+            r["Vinto (€)"] = 0.0
+            aggiornate += 1
+        elif all(s == "VINTA" for s in stati_ev):
+            r["Stato"] = "✅ VINTA"
+            if float(r.get("Potenziale (€)", 0.0)) > 0:
+                r["Vinto (€)"] = float(r["Potenziale (€)"])
+            aggiornate += 1
+    salva_tutto_su_url()
+    return aggiornate
+
 def estrai_q(ev):
     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
     bks = sorted(ev.get('bookmakers', []), key=lambda x: x.get('last_update', ''), reverse=True)
@@ -173,29 +238,51 @@ def mostra_riepilogo_giocate(max_g):
         else:
             righe_st = [{"Squadra": k, "Giocate": f"{v}/{max_g}", "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"} for k, v in sorted(attivi.items(), key=lambda x: x[1], reverse=True)]
             st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
-
 st.title("⚽ Analisi Calcio & Value Bet")
 
 budget = st.sidebar.number_input("💰 Budget Iniziale (€)", min_value=1.0, value=100.0, step=10.0)
 max_giocate_sq = st.sidebar.number_input("🛑 Max giocate per squadra", min_value=1, max_value=10, value=3, step=1)
 
 st.sidebar.markdown("---")
-st.sidebar.subheader("📋 Modifica Manuale Giocate")
-st.sidebar.caption("Es: Inter: 2, Arsenal: 3")
-testo_iniziale = ", ".join([f"{k}: {v}" for k, v in st.session_state.storico_squadre.items() if v > 0])
-input_storico = st.sidebar.text_area("Conteggio:", value=testo_iniziale, height=80)
+st.sidebar.subheader("💾 Backup & Ripristino Dati")
+spese_serializzate = []
+for r in st.session_state.registro_spese:
+    copia = dict(r)
+    if isinstance(copia.get("Data"), date):
+        copia["Data"] = copia["Data"].isoformat()
+    spese_serializzate.append(copia)
 
-nuovo_storico = {}
-for pezzo in input_storico.split(","):
-    if ":" in pezzo:
-        nome_s, num_s = pezzo.split(":", 1)
-        nome_s = nome_s.strip()
-        if nome_s and num_s.strip().isdigit():
-            nuovo_storico[nome_s] = int(num_s.strip())
-if nuovo_storico != st.session_state.storico_squadre:
-    st.session_state.storico_squadre = nuovo_storico
-    salva_tutto_su_url()
+dati_backup = json.dumps({
+    "squadre": st.session_state.storico_squadre,
+    "spese": spese_serializzate
+}, ensure_ascii=False, indent=2)
 
+st.sidebar.download_button(
+    label="📥 Scarica Backup (.json)",
+    data=dati_backup,
+    file_name=f"backup_calcio_{date.today().isoformat()}.json",
+    mime="application/json"
+)
+
+file_caricato = st.sidebar.file_uploader("📤 Carica Backup (.json)", type=["json"])
+if file_caricato is not None:
+    if st.sidebar.button("✅ Ripristina Dati dal File"):
+        try:
+            contenuto = json.load(file_caricato)
+            st.session_state.storico_squadre = contenuto.get("squadre", {})
+            spese_ripr = []
+            for item in contenuto.get("spese", []):
+                if "Data" in item:
+                    item["Data"] = date.fromisoformat(str(item["Data"]))
+                spese_ripr.append(item)
+            st.session_state.registro_spese = spese_ripr
+            salva_tutto_su_url()
+            st.sidebar.success("Dati ripristinati con successo!")
+            st.rerun()
+        except Exception as e:
+            st.sidebar.error(f"Errore lettura file: {e}")
+
+st.sidebar.markdown("---")
 if st.sidebar.button("🗑️ Azzera Tutte le Giocate"):
     st.session_state.storico_squadre = {}
     salva_tutto_su_url()
@@ -211,7 +298,8 @@ with tab1:
     mostra_riepilogo_giocate(max_giocate_sq)
     st.subheader("Confronto Statistico con Quote Sisal / Bookmaker")
     camp = st.selectbox("Seleziona Campionato", list(CAMPIONATI.keys()))
-    df_c = carica_dati(CAMPIONATI[camp]["code"])
+    code_c = CAMPIONATI[camp]["code"]
+    df_c = carica_dati(code_c)
     if not df_c.empty:
         sq = sorted(df_c['HomeTeam'].unique())
         c1, c2 = st.columns(2)
@@ -232,8 +320,7 @@ with tab1:
         qg1, qg2, _ = st.columns([1, 1, 3])
         q_gg = qg1.number_input("Gol (GG)", min_value=0.0, step=0.05)
         q_ng = qg2.number_input("NoGol (NG)", min_value=0.0, step=0.05)
-        col_b1, col_b2 = st.columns(2)
-        if col_b1.button("Calcola Probabilità e Verifica Quote", type="primary"):
+        if st.button("Calcola Probabilità e Verifica Quote", type="primary"):
             if casa == trasf:
                 st.error("Seleziona due squadre diverse!")
             else:
@@ -246,9 +333,16 @@ with tab1:
                     euro, perc = calcola_kelly(pm, qb, budget) if (qb > 1.0 and diff > 0) else (0.0, 0.0)
                     righe.append({"Mercato": nm, "Tua Prob. (%)": f"{pm:.1f}%", "Quota Equa": f"{100/pm:.2f}" if pm > 0 else "-", "Quota Sisal": f"{qb:.2f}" if qb > 1.0 else "-", "Prob. Sisal (%)": f"{pq_book:.1f}%" if qb > 1.0 else "-", "Vantaggio": f"{diff:+.1f}%" if qb > 1.0 else "-", "Puntata Consigliata": f"{euro:.2f} € ({perc}%)" if euro > 0 else "Non giocare"})
                 st.table(pd.DataFrame(righe))
-        if col_b2.button("✅ Registra Giocata su queste 2 Squadre (+1)"):
+        st.markdown("---")
+        r1, r2, r3 = st.columns([2, 1, 1])
+        es_reg = r1.selectbox("Esito giocato su Sisal:", ["Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"])
+        q_reg = r2.number_input("Quota Sisal:", min_value=1.01, value=1.80, step=0.05)
+        sp_reg = r3.number_input("Importo (€):", min_value=0.0, value=5.0, step=1.0)
+        if st.button("✅ Registra Giocata Singola (Con Verifica Auto)"):
             st.session_state.storico_squadre[casa] = g_casa + 1
             st.session_state.storico_squadre[trasf] = g_trasf + 1
+            dett_str = f"{code_c}^{casa}^{trasf}^{es_reg}"
+            st.session_state.registro_spese.append({"Data": date.today(), "Descrizione": f"{casa} vs {trasf} ({es_reg} @ {q_reg:.2f})", "Speso (€)": float(sp_reg), "Vinto (€)": 0.0, "Potenziale (€)": round(sp_reg * q_reg, 2), "Stato": "⏳ In corso", "Dettagli": dett_str})
             salva_tutto_su_url()
             st.rerun()
 with tab2:
@@ -294,7 +388,7 @@ with tab2:
                                     sc = p + (ev_v * 0.5)
                                     if sc > best_sc:
                                         best_sc = sc
-                                        ms = {"Gioca": True, "Data": d_ora, "Campionato": nc, "Partita": f"{cc} vs {tc}", "casa": cc, "trasf": tc, "Esito": f"Segno {sg}" if sg in ["1","X","2"] else sg, "Quota": float(q), "Tua Prob.": f"{p:.1f}%", "p_num": float(p)}
+                                        ms = {"Gioca": True, "Data": d_ora, "Campionato": nc, "code": inf["code"], "Partita": f"{cc} vs {tc}", "casa": cc, "trasf": tc, "Esito": f"Segno {sg}" if sg in ["1","X","2"] else sg, "Quota": float(q), "Tua Prob.": f"{p:.1f}%", "p_num": float(p)}
                         if ms: cand.append(ms)
             if not cand:
                 st.warning("Nessuna partita disponibile.")
@@ -337,16 +431,20 @@ with tab2:
                 part_confermate.append(df_edit.loc[idx].to_dict())
             pit = (1 / qt) * 100
             euro_m, perc_m = calcola_kelly(pc * 100, qt, budget)
+            vinc_pot = round(euro_m * qt, 2)
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Quota Totale", f"{qt:.2f}", f"Prob. Quota: {pit:.1f}%")
             m2.metric("Tua Prob. Combinata", f"{pc*100:.1f}%", f"{pc*100-pit:+.1f}% vs Quota")
             m3.metric("Puntata Consigliata", f"{euro_m:.2f} €", f"{perc_m}% del budget")
-            m4.metric("Vincita Potenziale", f"{euro_m*qt:.2f} €", f"Netto: +{(euro_m*qt)-euro_m:.2f} €")
-            if st.button("📌 Conferma Schedina (+1 Squadre e Registra Spesa)"):
+            m4.metric("Vincita Potenziale", f"{vinc_pot:.2f} €", f"Netto: +{vinc_pot-euro_m:.2f} €")
+            if st.button("📌 Conferma Schedina (+1 Squadre e Salva per Verifica Auto)"):
+                dett_lista = []
                 for it in part_confermate:
                     st.session_state.storico_squadre[it["casa"]] = st.session_state.storico_squadre.get(it["casa"], 0) + 1
                     st.session_state.storico_squadre[it["trasf"]] = st.session_state.storico_squadre.get(it["trasf"], 0) + 1
-                st.session_state.registro_spese.append({"Data": date.today(), "Descrizione": f"Multipla {len(part_confermate)} eventi (Q.{qt:.2f})", "Speso (€)": float(euro_m), "Vinto (€)": 0.0})
+                    dett_lista.append(f"{it['code']}^{it['casa']}^{it['trasf']}^{it['Esito']}")
+                nomi_breve = ", ".join([f"{x['casa']}-{x['trasf']} ({x['Esito']})" for x in part_confermate])
+                st.session_state.registro_spese.append({"Data": date.today(), "Descrizione": f"Multipla Q.{qt:.2f}: {nomi_breve}", "Speso (€)": float(euro_m), "Vinto (€)": 0.0, "Potenziale (€)": float(vinc_pot), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_lista)})
                 salva_tutto_su_url()
                 st.session_state.ultima_multipla = []
                 st.rerun()
@@ -413,17 +511,27 @@ with tab3:
             st.rerun()
 
 with tab4:
-    st.subheader("💶 Registro Spese & Bilancio Giocate")
-    with st.form("nuova_spesa", clear_on_submit=True):
-        sp1, sp2, sp3, sp4 = st.columns(4)
-        sp_data = sp1.date_input("Data giocata", value=date.today())
-        sp_desc = sp2.text_input("Descrizione (es. Multipla Serie A)", value="Giocata Calcio")
-        sp_euro = sp3.number_input("Speso (€)", min_value=0.0, value=5.0, step=1.0)
-        sp_vinto = sp4.number_input("Vinto (€)", min_value=0.0, value=0.0, step=1.0)
-        if st.form_submit_button("➕ Aggiungi al Registro"):
-            st.session_state.registro_spese.append({"Data": sp_data, "Descrizione": sp_desc, "Speso (€)": float(sp_euro), "Vinto (€)": float(sp_vinto)})
-            salva_tutto_su_url()
-            st.rerun()
+    st.subheader("💶 Registro Spese & Verifica Automatica Risultati")
+    if st.button("🔄 Verifica Risultati Partite Concluse (0 Crediti API)", type="primary"):
+        with st.spinner("Controllo risultati ufficiali dei campionati..."):
+            n_agg = controlla_tutte_le_giocate()
+            if n_agg > 0:
+                st.success(f"Aggiornate {n_agg} giocate con i risultati ufficiali!")
+                st.rerun()
+            else:
+                st.info("Nessun nuovo risultato definitivo trovato.")
+
+    with st.expander("➕ Aggiungi spesa manuale"):
+        with st.form("nuova_spesa", clear_on_submit=True):
+            sp1, sp2, sp3, sp4 = st.columns(4)
+            sp_data = sp1.date_input("Data giocata", value=date.today())
+            sp_desc = sp2.text_input("Descrizione", value="Giocata Manuale")
+            sp_euro = sp3.number_input("Speso (€)", min_value=0.0, value=5.0, step=1.0)
+            sp_vinto = sp4.number_input("Vinto (€)", min_value=0.0, value=0.0, step=1.0)
+            if st.form_submit_button("Salva"):
+                st.session_state.registro_spese.append({"Data": sp_data, "Descrizione": sp_desc, "Speso (€)": float(sp_euro), "Vinto (€)": float(sp_vinto), "Potenziale (€)": float(sp_vinto), "Stato": "✅ VINTA" if sp_vinto > 0 else "⏳ In corso", "Dettagli": ""})
+                salva_tutto_su_url()
+                st.rerun()
 
     st.markdown("---")
     tipo_filtro = st.radio("Periodo di calcolo bilancio:", ["Dall'inizio (Totale)", "Da data a data specifica"], horizontal=True)
@@ -445,16 +553,16 @@ with tab4:
         k1.metric("Totale Speso", f"{tot_speso:.2f} €")
         k2.metric("Totale Incassato", f"{tot_vinto:.2f} €")
         k3.metric("Bilancio Netto", f"{netto:+.2f} €", delta=f"{netto:+.2f} €")
-        st.caption("Modifica importi vinti o elimina righe direttamente nella tabella:")
-        df_sp_edit = st.data_editor(df_filtrato, num_rows="dynamic", use_container_width=True, key="editor_spese")
-        if st.button("💾 Salva Modifiche Tabella Spese"):
-            if tipo_filtro == "Dall'inizio (Totale)":
-                st.session_state.registro_spese = df_sp_edit.to_dict("records")
-            else:
-                altre = df_sp[(df_sp["Data"] < sp_da) | (df_sp["Data"] > sp_a)]
-                st.session_state.registro_spese = pd.concat([altre, df_sp_edit], ignore_index=True).to_dict("records")
+        col_vis = [c for c in ["Data", "Stato", "Descrizione", "Speso (€)", "Potenziale (€)", "Vinto (€)"] if c in df_filtrato.columns]
+        df_sp_edit = st.data_editor(df_filtrato[col_vis], num_rows="dynamic", use_container_width=True, key="editor_spese")
+        if st.button("💾 Salva Modifiche Tabella"):
+            for idx, row in df_sp_edit.iterrows():
+                for c in col_vis:
+                    df_sp.loc[idx, c] = row[c]
+            df_sp = df_sp.loc[df_sp.index.isin(df_sp_edit.index) | ~df_sp.index.isin(df_filtrato.index)]
+            st.session_state.registro_spese = df_sp.to_dict("records")
             salva_tutto_su_url()
-            st.success("Registro spese salvato!")
+            st.success("Modifiche salvate!")
             st.rerun()
     else:
-        st.info("Nessuna spesa registrata finora. Usa il modulo qui sopra per inserire la tua prima giocata!")
+        st.info("Nessuna giocata salvata finora.")
