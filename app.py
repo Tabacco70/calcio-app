@@ -359,4 +359,8 @@ with tab3:
                         lista_pronostici.append({"Data": d_ora, "Campionato": nc.split(" - ")[1], "Partita": f"{cc} vs {tc}", "Miglior Pronostico": f"Segno {miglior_sg}" if miglior_sg in ["1", "X", "2"] else miglior_sg, "Prob. Modello": f"{prob_max:.1f}%", "p_ord": prob_max, "Quota Equa": f"{100/prob_max:.2f}", "Quota Book": f"{q_book:.2f}" if q_book > 1.0 else "N/D", "Vantaggio (EV)": f"{ev_val:+.1f}%" if q_book > 1.0 else "-", "Stato": "🔥 VALUE" if ev_val > 0 else "✅ Solido"})
             if not lista_pronostici:
                 st.warning("Nessuna partita trovata nei Top Campionati per i giorni selezionati.")
+            
             else:
+                lista_pronostici.sort(key=lambda x: x["p_ord"], reverse=True)
+                st.success(f"Trovati {len(lista_pronostici)} pronostici | Crediti API: {rem_u}")
+                st.table(pd.DataFrame(lista_pronostici).drop(columns=["p_ord"]))
