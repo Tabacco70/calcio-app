@@ -67,7 +67,6 @@ def verifica_schedina_esistente(lista_eventi_nuovi):
         if set_nuovo == set_salvato:
             return True, f"Schedina identica già salvata il {r.get('Data')} ({r.get('Stato', 'In corso')})"
     return False, ""
-
 def estrai_singole_gia_giocate():
     gia_giocate = set()
     for r in st.session_state.registro_spese:
@@ -182,3 +181,17 @@ def estrai_q(ev):
                     if o.get('point') == 2.5:
                         if o['name'] == 'Over': qov.append(o['price'])
                         elif o['name'] == 'Under': qun.append(o['price'])
+    return {"1": round(np.mean(q1), 2) if q1 else 0.0, "X": round(np.mean(qx), 2) if qx else 0.0, "2": round(np.mean(q2), 2) if q2 else 0.0, "Over 2.5": round(np.mean(qov), 2) if qov else 0.0, "Under 2.5": round(np.mean(qun), 2) if qun else 0.0, "Gol (GG)": 0.0, "NoGol (NG)": 0.0, "agg": agg}
+
+def mostra_riepilogo_giocate(max_g):
+    attivi = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
+    with st.expander(f"📋 Squadre & Esiti più giocati ({len(attivi)} voci)", expanded=False):
+        if not attivi:
+            st.caption("Nessuna giocata registrata finora.")
+        else:
+            ordinati = sorted(attivi.items(), key=lambda x: x[1], reverse=True)
+            righe_st = list()
+            for pos, (k, v) in enumerate(ordinati, 1):
+                medaglia = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
+                righe_st.append({"Squadra (Esito)": f"{medaglia}{k}", "Volte": f"{v}/{max_g}", "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"})
+            st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
