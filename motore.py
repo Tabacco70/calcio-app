@@ -150,8 +150,19 @@ def estrai_q(ev):
 
 def mostra_riepilogo_giocate(max_g):
     attivi = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
-    with st.expander(f"📋 Le tue giocate in memoria ({len(attivi)} squadre registrate)", expanded=False):
-        if not attivi: st.caption("Nessuna giocata registrata finora.")
+    with st.expander(f"📋 Squadre più giocate & Storico ({len(attivi)} squadre)", expanded=False):
+        if not attivi:
+            st.caption("Nessuna giocata registrata finora.")
         else:
-            righe_st = [{"Squadra": k, "Giocate": f"{v}/{max_g}", "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"} for k, v in sorted(attivi.items(), key=lambda x: x[1], reverse=True)]
+            ordinati = sorted(attivi.items(), key=lambda x: x[1], reverse=True)
+            righe_st = []
+            for pos, (k, v) in enumerate(ordinati, 1):
+                medaglia = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
+                righe_st.append({
+                    "Classifica": f"{medaglia}{k}",
+                    "Volte Giocata": v,
+                    "Limite": f"{v}/{max_g}",
+                    "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"
+                })
             st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
+# FINE FILE
