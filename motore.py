@@ -1,0 +1,157 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import requests
+from datetime import datetime, timezone, timedelta, date
+from scipy.stats import poisson
+
+API_KEY = "306a06e3e43603976221f0ab8f93addd"
+URL_CSV = "https://" + "www." + "football-data" + ".co.uk/mmz4281/"
+URL_API = "https://" + "api." + "the-odds-api" + ".com/v4/sports/"
+
+CAMPIONATI = {
+    "Italia - Serie A": {"code": "I1", "odds": "soccer_italy_serie_a", "top": True},
+    "Italia - Serie B": {"code": "I2", "odds": "soccer_italy_serie_b", "top": False},
+    "Inghilterra - Premier League": {"code": "E0", "odds": "soccer_epl", "top": True},
+    "Inghilterra - Championship": {"code": "E1", "odds": "soccer_efl_champ", "top": False},
+    "Inghilterra - League One": {"code": "E2", "odds": "soccer_england_league1", "top": False},
+    "Inghilterra - League Two": {"code": "E3", "odds": "soccer_england_league2", "top": False},
+    "Spagna - La Liga": {"code": "SP1", "odds": "soccer_spain_la_liga", "top": True},
+    "Spagna - Segunda": {"code": "SP2", "odds": "soccer_spain_segunda_division", "top": False},
+    "Germania - Bundesliga": {"code": "D1", "odds": "soccer_germany_bundesliga", "top": True},
+    "Germania - Bundesliga 2": {"code": "D2", "odds": "soccer_germany_bundesliga2", "top": False},
+    "Francia - Ligue 1": {"code": "F1", "odds": "soccer_france_ligue_one", "top": True},
+    "Olanda - Eredivisie": {"code": "N1", "odds": "soccer_netherlands_eredivisie", "top": True},
+    "Portogallo - Liga Portugal": {"code": "P1", "odds": "soccer_portugal_primeira_liga", "top": False},
+    "Belgio - Pro League": {"code": "B1", "odds": "soccer_belgium_first_div", "top": False},
+    "Turchia - Super Lig": {"code": "T1", "odds": "soccer_turkey_super_league", "top": False}
+}
+
+MAPPA = {
+    "Man United": "Manchester United", "Man City": "Manchester City", "Nott'm Forest": "Nottingham Forest",
+    "Newcastle": "Newcastle United", "Wolves": "Wolverhampton Wanderers", "West Ham": "West Ham United",
+    "Tottenham": "Tottenham Hotspur", "Brighton": "Brighton and Hove Albion", "Leicester": "Leicester City",
+    "Leeds": "Leeds United", "Sheffield United": "Sheffield Utd", "Sheffield Weds": "Sheffield Wednesday",
+    "West Brom": "West Bromwich Albion", "QPR": "Queens Park Rangers", "Inter": "Inter Milan",
+    "Milan": "AC Milan", "Roma": "AS Roma", "Verona": "Hellas Verona", "Ath Madrid": "Atletico Madrid",
+    "Ath Bilbao": "Athletic Bilbao", "Betis": "Real Betis", "Sociedad": "Real Sociedad",
+    "Espanol": "Espanyol", "Celta": "Celta Vigo", "Vallecano": "Rayo Vallecano",
+    "Bayern Munich": "Bayern Munchen", "Dortmund": "Borussia Dortmund", "Leverkusen": "Bayer Leverkusen",
+    "M'gladbach": "Borussia Monchengladbach", "Ein Frankfurt": "Eintracht Frankfurt",
+    "Mainz": "FSV Mainz 05", "Stuttgart": "VfB Stuttgart", "Paris SG": "Paris Saint Germain",
+    "St Etienne": "Saint Etienne", "PSV Eindhoven": "PSV", "AZ Alkmaar": "AZ",
+    "Sp Lisbon": "Sporting Lisbon", "FC Porto": "Porto"
+}
+
+def norm(n): return MAPPA.get(n, n).lower()
+
+def carica_da_url():
+    dati = {}
+    raw = st.query_params.get("g", "")
+    if raw:
+        for p in raw.split(","):
+            if ":" in p:
+                k, v = p.split(":", 1)
+                if k.strip() and v.strip().isdigit(): dati[k.strip()] = int(v.strip())
+    return dati
+
+def carica_spese_da_url():
+    spese = []
+    raw = st.query_params.get("s", "")
+    if raw:
+        for item in raw.split(";"):
+            parti = item.split("|")
+            if len(parti) >= 4:
+                try:
+                    spese.append({"Data": date.fromisoformat(parti[0]), "Descrizione": parti[1], "Speso (€)": float(parti[2]), "Vinto (€)": float(parti[3]), "Potenziale (€)": float(parti[4]) if len(parti) > 4 else 0.0, "Stato": parti[5] if len(parti) > 5 else "⏳ In corso", "Dettagli": parti[6] if len(parti) > 6 else ""})
+                except Exception: pass
+    return spese
+
+def salva_tutto_su_url():
+    pulito = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
+    if pulito: st.query_params["g"] = ",".join([f"{k}:{v}" for k, v in pulito.items()])
+    elif "g" in st.query_params: del st.query_params["g"]
+    if st.session_state.registro_spese:
+        righe_str = []
+        for r in st.session_state.registro_spese:
+            d_str = r["Data"].isoformat() if isinstance(r["Data"], date) else str(r["Data"])
+            desc = str(r["Descrizione"]).replace("|", "-").replace(";", ",")
+            stato = str(r.get("Stato", "⏳ In corso")).replace("|", "-").replace(";", ",")
+            dett = str(r.get("Dettagli", "")).replace("|", "-").replace(";", ",")
+            righe_str.append(f"{d_str}|{desc}|{r['Speso (€)']:.2f}|{r['Vinto (€)']:.2f}|{float(r.get('Potenziale (€)', 0.0)):.2f}|{stato}|{dett}")
+        st.query_params["s"] = ";".join(righe_str)
+    elif "s" in st.query_params: del st.query_params["s"]
+
+@st.cache_data(ttl=21600)
+def carica_dati(code):
+    for s in ["2627", "2526"]:
+        try:
+            df = pd.read_csv(f"{URL_CSV}{s}/{code}.csv")
+            cols = [c for c in ['Date', 'HomeTeam', 'AwayTeam', 'FTHG', 'FTAG'] if c in df.columns]
+            df = df[cols].dropna()
+            if len(df) > 10: return df
+        except Exception: continue
+    return pd.DataFrame()
+
+@st.cache_data(ttl=10800)
+def scarica_quote(key):
+    try:
+        res = requests.get(f"{URL_API}{key}/odds/", params={"apiKey": API_KEY, "regions": "eu", "markets": "h2h,totals", "oddsFormat": "decimal"}, timeout=10)
+        if res.status_code == 200: return res.json(), res.headers.get('x-requests-remaining', 'N/D')
+        return [], f"HTTP {res.status_code}"
+    except Exception as e: return [], str(e)
+
+def calcola_prob(df, c, t):
+    mc, mt = df['FTHG'].mean(), df['FTAG'].mean()
+    pc, pt = df[df['HomeTeam'] == c], df[df['AwayTeam'] == t]
+    ac = (pc['FTHG'].mean() / mc) if len(pc) > 0 else 1.0
+    dc = (pc['FTAG'].mean() / mt) if len(pc) > 0 else 1.0
+    at = (pt['FTAG'].mean() / mt) if len(pt) > 0 else 1.0
+    dt = (pt['FTHG'].mean() / mc) if len(pt) > 0 else 1.0
+    gac, gat = ac * dt * mc, at * dc * mt
+    mat = np.outer([poisson.pmf(i, gac) for i in range(8)], [poisson.pmf(i, gat) for i in range(8)])
+    p1, px, p2 = np.sum(np.tril(mat, -1))*100, np.sum(np.diag(mat))*100, np.sum(np.triu(mat, 1))*100
+    pu25 = sum(mat[i, j] for i in range(8) for j in range(8) if i + j <= 2)*100
+    png = (sum(mat[0, :]) + sum(mat[:, 0]) - mat[0, 0])*100
+    idx = np.unravel_index(np.argmax(mat), mat.shape)
+    return {"gac": gac, "gat": gat, "1": p1, "X": px, "2": p2, "Over 2.5": 100-pu25, "Under 2.5": pu25, "Gol (GG)": 100.0-png, "NoGol (NG)": png, "ris": f"{idx[0]}-{idx[1]}", "pr": mat[idx]*100}
+
+def calcola_kelly(prob_pct, quota, budget):
+    if budget <= 0 or quota <= 1.0 or prob_pct <= 0: return 0.0, 0.0
+    p, b = prob_pct / 100.0, quota - 1.0
+    kp = (b * p - (1.0 - p)) / b
+    if kp <= 0: return 0.0, 0.0
+    perc = min(kp * 0.25, 0.05)
+    euro = round(budget * perc, 2)
+    if 0 < euro < 1.0 and budget >= 1.0: euro = 1.0
+    return euro, round(perc * 100, 1)
+
+def estrai_q(ev):
+    ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
+    bks = sorted(ev.get('bookmakers', []), key=lambda x: x.get('last_update', ''), reverse=True)
+    agg = ""
+    if bks and bks[0].get('last_update'):
+        try: agg = (datetime.fromisoformat(bks[0]['last_update'].replace("Z", "+00:00")) + timedelta(hours=1)).strftime("%H:%M")
+        except Exception: pass
+    q1, qx, q2, qov, qun = [], [], [], [], []
+    for b in bks[:5]:
+        for m in b.get('markets', []):
+            if m['key'] == 'h2h':
+                for o in m['outcomes']:
+                    if o['name'].lower() == ha: q1.append(o['price'])
+                    elif o['name'].lower() == aa: q2.append(o['price'])
+                    elif o['name'].lower() == 'draw': qx.append(o['price'])
+            elif m['key'] == 'totals':
+                for o in m['outcomes']:
+                    if o.get('point') == 2.5:
+                        if o['name'] == 'Over': qov.append(o['price'])
+                        elif o['name'] == 'Under': qun.append(o['price'])
+    return {"1": round(np.mean(q1), 2) if q1 else 0.0, "X": round(np.mean(qx), 2) if qx else 0.0, "2": round(np.mean(q2), 2) if q2 else 0.0, "Over 2.5": round(np.mean(qov), 2) if qov else 0.0, "Under 2.5": round(np.mean(qun), 2) if qun else 0.0, "Gol (GG)": 0.0, "NoGol (NG)": 0.0, "agg": agg}
+
+def mostra_riepilogo_giocate(max_g):
+    attivi = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
+    with st.expander(f"📋 Le tue giocate in memoria ({len(attivi)} squadre registrate)", expanded=False):
+        if not attivi: st.caption("Nessuna giocata registrata finora.")
+        else:
+            righe_st = [{"Squadra": k, "Giocate": f"{v}/{max_g}", "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"} for k, v in sorted(attivi.items(), key=lambda x: x[1], reverse=True)]
+            st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
