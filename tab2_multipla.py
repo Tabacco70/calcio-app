@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 from datetime import datetime, timezone, timedelta, date
-from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, calcola_kelly, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata
+from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, calcola_kelly, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate, verifica_schedina_esistente
 
 def mostra_tab2(budget, max_giocate_sq):
     mostra_riepilogo_giocate(max_giocate_sq)
@@ -15,9 +15,12 @@ def mostra_tab2(budget, max_giocate_sq):
     min_pm = s2.slider("Prob. Min Tua %", 45, 90, 65, 5)
     target_pcomb = s3.slider("Prob. Combinata Min % (Auto N. Partite)", 15, 70, 35, 5)
     solo_top = st.checkbox("Scansiona solo Top 6 Campionati (risparmia crediti API)", value=True)
+    escludi_giocate = st.checkbox("Escludi partite/esiti già presenti nelle schedine salvate", value=True)
+
     if st.button("🚀 Genera Multipla Ottimizzata", type="primary"):
         with st.spinner("Analisi partite..."):
             cand, rem_u = [], "N/D"
+            gia_giocate = estrai_singole_gia_giocate() if escludi_giocate else set()
             for nc, inf in CAMPIONATI.items():
                 if solo_top and not inf["top"]: continue
                 df = carica_dati(inf["code"])
@@ -39,7 +42,8 @@ def mostra_tab2(budget, max_giocate_sq):
                         ms, best_sc = None, -999
                         for sg in ["1", "X", "2", "Over 2.5", "Under 2.5"]:
                             esito_lbl = f"Segno {sg}" if sg in ["1", "X", "2"] else sg
-                            # Controlla limite specifico per Squadra + Esito
+                            if (cc.lower(), tc.lower(), esito_lbl.lower()) in gia_giocate:
+                                continue
                             if st.session_state.storico_squadre.get(chiave_giocata(cc, esito_lbl), 0) >= max_giocate_sq: continue
                             if st.session_state.storico_squadre.get(chiave_giocata(tc, esito_lbl), 0) >= max_giocate_sq: continue
                             q, p = qev[sg], res[sg]
@@ -52,7 +56,7 @@ def mostra_tab2(budget, max_giocate_sq):
                                         ms = {"Gioca": True, "Data": d_ora, "Campionato": nc, "code": inf["code"], "Partita": f"{cc} vs {tc}", "casa": cc, "trasf": tc, "Esito": esito_lbl, "Quota": float(q), "Tua Prob.": f"{p:.1f}%", "p_num": float(p)}
                         if ms: cand.append(ms)
             if not cand:
-                st.warning("Nessuna partita disponibile.")
+                st.warning("Nessuna nuova partita disponibile.")
                 st.session_state.ultima_multipla = []
             else:
                 cand.sort(key=lambda x: x["p_num"], reverse=True)
@@ -95,28 +99,36 @@ def mostra_tab2(budget, max_giocate_sq):
             m2.metric("Tua Prob. Combinata", f"{pc*100:.1f}%", f"{pc*100-pit:+.1f}% vs Quota")
             m3.metric("Puntata Consigliata", f"{euro_m:.2f} €", f"{perc_m}% del budget")
             m4.metric("Vincita Potenziale", f"{vinc_pot:.2f} €", f"Netto: +{vinc_pot-euro_m:.2f} €")
+
+            esiste, msg_dup = verifica_schedina_esistente([(x["casa"], x["trasf"], x["Esito"]) for x in part_confermate])
+            if esiste:
+                st.error(f"🚫 Attenzione: {msg_dup}!")
+
             if st.button("📌 Conferma Schedina (+1 Squadre e Salva per Verifica Auto)"):
-                dett_lista = []
-                for it in part_confermate:
-                    kc = chiave_giocata(it["casa"], it["Esito"])
-                    kt = chiave_giocata(it["trasf"], it["Esito"])
-                    st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
-                    st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
-                    dett_lista.append(f"{it['code']}^{it['casa']}^{it['trasf']}^{it['Esito']}^{it['Data']}")
-                nomi_breve = ", ".join([f"{x['casa']}-{x['trasf']} ({x['Esito']})" for x in part_confermate])
-                st.session_state.registro_spese.append({
-                    "Data": date.today(),
-                    "Pagina": "Multipla Auto",
-                    "Descrizione": f"[Multipla Auto] Q.{qt:.2f}: {nomi_breve}",
-                    "Speso (€)": float(euro_m),
-                    "Vinto (€)": 0.0,
-                    "Potenziale (€)": float(vinc_pot),
-                    "Stato": "⏳ In corso",
-                    "Dettagli": "~".join(dett_lista)
-                })
-                salva_tutto_su_url()
-                st.session_state.ultima_multipla = []
-                st.rerun()
+                if esiste:
+                    st.warning("Questa schedina è già presente nel tuo registro. Modifica almeno una partita prima di salvarla.")
+                else:
+                    dett_lista = []
+                    for it in part_confermate:
+                        kc = chiave_giocata(it["casa"], it["Esito"])
+                        kt = chiave_giocata(it["trasf"], it["Esito"])
+                        st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                        st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
+                        dett_lista.append(f"{it['code']}^{it['casa']}^{it['trasf']}^{it['Esito']}^{it['Data']}")
+                    nomi_breve = ", ".join([f"{x['casa']}-{x['trasf']} ({x['Esito']})" for x in part_confermate])
+                    st.session_state.registro_spese.append({
+                        "Data": date.today(),
+                        "Pagina": "Multipla Auto",
+                        "Descrizione": f"[Multipla Auto] Q.{qt:.2f}: {nomi_breve}",
+                        "Speso (€)": float(euro_m),
+                        "Vinto (€)": 0.0,
+                        "Potenziale (€)": float(vinc_pot),
+                        "Stato": "⏳ In corso",
+                        "Dettagli": "~".join(dett_lista)
+                    })
+                    salva_tutto_su_url()
+                    st.session_state.ultima_multipla = []
+                    st.rerun()
         else:
             st.warning("Spunta almeno una casella 'Gioca'.")
 # FINE FILE
