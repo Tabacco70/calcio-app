@@ -98,9 +98,19 @@ def mostra_tab2(budget, max_giocate_sq):
                     st.session_state.storico_squadre[it["trasf"]] = st.session_state.storico_squadre.get(it["trasf"], 0) + 1
                     dett_lista.append(f"{it['code']}^{it['casa']}^{it['trasf']}^{it['Esito']}")
                 nomi_breve = ", ".join([f"{x['casa']}-{x['trasf']} ({x['Esito']})" for x in part_confermate])
-                st.session_state.registro_spese.append({"Data": date.today(), "Descrizione": f"Multipla Q.{qt:.2f}: {nomi_breve}", "Speso (€)": float(euro_m), "Vinto (€)": 0.0, "Potenziale (€)": float(vinc_pot), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_lista)})
+                st.session_state.registro_spese.append({
+                    "Data": date.today(),
+                    "Pagina": "Multipla Auto",
+                    "Descrizione": f"[Multipla Auto] Q.{qt:.2f}: {nomi_breve}",
+                    "Speso (€)": float(euro_m),
+                    "Vinto (€)": 0.0,
+                    "Potenziale (€)": float(vinc_pot),
+                    "Stato": "⏳ In corso",
+                    "Dettagli": "~".join(dett_lista)
+                })
                 salva_tutto_su_url()
                 st.session_state.ultima_multipla = []
                 st.rerun()
         else:
             st.warning("Spunta almeno una casella 'Gioca'.")
+# FINE FILE
