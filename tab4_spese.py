@@ -29,15 +29,21 @@ def controlla_tutte_le_giocate():
     for r in st.session_state.registro_spese:
         dett = str(r.get("Dettagli", "")).strip()
         if not dett or r.get("Stato") in ["✅ VINTA", "❌ PERSA"]: continue
-        stati_ev = []
+        stati_ev, squadre_coinvolte = [], []
         for ev in dett.split("~"):
             parti = ev.split("^")
             if len(parti) == 4:
+                squadre_coinvolte.append((parti[1], parti[2]))
                 df = carica_dati(parti[0])
                 stati_ev.append(verifica_esito_singolo(df, parti[1], parti[2], parti[3], r["Data"]) if not df.empty else "IN_CORSO")
         if not stati_ev: continue
         if "PERSA" in stati_ev:
             r["Stato"], r["Vinto (€)"] = "❌ PERSA", 0.0
+            for c_n, t_n in squadre_coinvolte:
+                if st.session_state.storico_squadre.get(c_n, 0) > 0:
+                    st.session_state.storico_squadre[c_n] -= 1
+                if st.session_state.storico_squadre.get(t_n, 0) > 0:
+                    st.session_state.storico_squadre[t_n] -= 1
             aggiornate += 1
         elif all(s == "VINTA" for s in stati_ev):
             r["Stato"] = "✅ VINTA"
@@ -52,7 +58,7 @@ def mostra_tab4():
         with st.spinner("Controllo risultati ufficiali..."):
             n_agg = controlla_tutte_le_giocate()
             if n_agg > 0:
-                st.success(f"Aggiornate {n_agg} giocate!")
+                st.success(f"Aggiornate {n_agg} giocate (e scalato -1 alle squadre delle schedine perse)!")
                 st.rerun()
             else:
                 st.info("Nessun nuovo risultato definitivo trovato.")
@@ -100,3 +106,4 @@ def mostra_tab4():
             st.rerun()
     else:
         st.info("Nessuna giocata salvata finora.")
+# FINE FILE
