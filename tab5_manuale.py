@@ -1,12 +1,12 @@
 import streamlit as st
 import pandas as pd
 from datetime import date
-from motore import CAMPIONATI, carica_dati, mostra_riepilogo_giocate, salva_tutto_su_url
+from motore import CAMPIONATI, carica_dati, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata
 
 def mostra_tab5(max_giocate_sq):
     mostra_riepilogo_giocate(max_giocate_sq)
     st.subheader("✍️ Inserisci una Schedina Giocata da Te")
-    st.caption("Componi la tua singola o multipla personalizzata: verrà conteggiata sulle squadre, contabilizzata nel bilancio e controllata in automatico.")
+    st.caption("Componi la tua singola o multipla personalizzata: verrà conteggiata su Squadra + Esito, contabilizzata e verificata in automatico.")
 
     if "bozza_manuale" not in st.session_state:
         st.session_state.bozza_manuale = []
@@ -21,16 +21,19 @@ def mostra_tab5(max_giocate_sq):
         casa_m = col1.selectbox("Squadra Casa:", sq_m, index=0, key="man_casa")
         trasf_m = col2.selectbox("Squadra Ospite:", sq_m, index=1 if len(sq_m) > 1 else 0, key="man_trasf")
 
-        gc = st.session_state.storico_squadre.get(casa_m, 0)
-        gt = st.session_state.storico_squadre.get(trasf_m, 0)
-        if gc >= max_giocate_sq or gt >= max_giocate_sq:
-            st.warning(f"⚠️ Attenzione limite ({max_giocate_sq}): {casa_m} ({gc}/{max_giocate_sq}) | {trasf_m} ({gt}/{max_giocate_sq})")
-        else:
-            st.caption(f"Giocate attuali: {casa_m} ({gc}/{max_giocate_sq}) | {trasf_m} ({gt}/{max_giocate_sq})")
-
-        col3, col4 = st.columns(2)
+        col3, col4, col5 = st.columns([1.5, 1, 1.2])
         esito_m = col3.selectbox("Pronostico giocato:", ["Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"], key="man_esito")
-        quota_m = col4.number_input("Quota Sisal / Book:", min_value=1.01, value=1.75, step=0.05, key="man_quota")
+        quota_m = col4.number_input("Quota:", min_value=1.01, value=1.75, step=0.05, key="man_quota")
+        ora_m = col5.text_input("Data/Ora (es. 04/01 15:00):", value="", key="man_ora")
+
+        kc = chiave_giocata(casa_m, esito_m)
+        kt = chiave_giocata(trasf_m, esito_m)
+        gc = st.session_state.storico_squadre.get(kc, 0)
+        gt = st.session_state.storico_squadre.get(kt, 0)
+        if gc >= max_giocate_sq or gt >= max_giocate_sq:
+            st.warning(f"⚠️ Limite raggiunto su `{esito_m}`: {casa_m} ({gc}/{max_giocate_sq}) | {trasf_m} ({gt}/{max_giocate_sq})")
+        else:
+            st.caption(f"Conteggio su `{esito_m}`: {casa_m} ({gc}/{max_giocate_sq}) | {trasf_m} ({gt}/{max_giocate_sq})")
 
         if st.button("➕ Aggiungi Partita alla Schedina", key="btn_add_man"):
             if casa_m == trasf_m:
@@ -43,7 +46,8 @@ def mostra_tab5(max_giocate_sq):
                     "trasf": trasf_m,
                     "Partita": f"{casa_m} vs {trasf_m}",
                     "Esito": esito_m,
-                    "Quota": float(quota_m)
+                    "Quota": float(quota_m),
+                    "DataOra": ora_m.strip()
                 })
                 st.rerun()
 
@@ -51,7 +55,7 @@ def mostra_tab5(max_giocate_sq):
         st.markdown("---")
         st.markdown("**📋 Partite nella tua schedina attuale:**")
         df_bozza = pd.DataFrame(st.session_state.bozza_manuale)
-        st.table(df_bozza[["Campionato", "Partita", "Esito", "Quota"]])
+        st.table(df_bozza[["Campionato", "Partita", "Esito", "Quota", "DataOra"]])
 
         q_tot = 1.0
         for q in df_bozza["Quota"]:
@@ -66,9 +70,11 @@ def mostra_tab5(max_giocate_sq):
         if col_conf.button("📌 Salva Schedina (Verifica Auto + Bilancio)", type="primary", key="salva_man"):
             dett_list, nomi_list = [], []
             for it in st.session_state.bozza_manuale:
-                st.session_state.storico_squadre[it["casa"]] = st.session_state.storico_squadre.get(it["casa"], 0) + 1
-                st.session_state.storico_squadre[it["trasf"]] = st.session_state.storico_squadre.get(it["trasf"], 0) + 1
-                dett_list.append(f"{it['code']}^{it['casa']}^{it['trasf']}^{it['Esito']}")
+                kc = chiave_giocata(it["casa"], it["Esito"])
+                kt = chiave_giocata(it["trasf"], it["Esito"])
+                st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
+                dett_list.append(f"{it['code']}^{it['casa']}^{it['trasf']}^{it['Esito']}^{it['DataOra']}")
                 nomi_list.append(f"{it['casa']}-{it['trasf']} ({it['Esito']})")
 
             tipo = "Singola" if len(df_bozza) == 1 else f"Multipla ({len(df_bozza)})"
