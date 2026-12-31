@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 from datetime import date
-from motore import CAMPIONATI, carica_dati, calcola_prob, calcola_kelly, mostra_riepilogo_giocate, salva_tutto_su_url
+from motore import CAMPIONATI, carica_dati, calcola_prob, calcola_kelly, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata
 
 def mostra_tab1(budget, max_giocate_sq):
     mostra_riepilogo_giocate(max_giocate_sq)
@@ -14,12 +14,6 @@ def mostra_tab1(budget, max_giocate_sq):
         c1, c2 = st.columns(2)
         casa = c1.selectbox("Squadra Casa", sq, index=0)
         trasf = c2.selectbox("Squadra Ospite", sq, index=1 if len(sq)>1 else 0)
-        g_casa = st.session_state.storico_squadre.get(casa, 0)
-        g_trasf = st.session_state.storico_squadre.get(trasf, 0)
-        if g_casa >= max_giocate_sq or g_trasf >= max_giocate_sq:
-            st.warning(f"⚠️ Limite raggiunto ({max_giocate_sq}): {casa} ({g_casa}/{max_giocate_sq}) | {trasf} ({g_trasf}/{max_giocate_sq})")
-        else:
-            st.caption(f"Conteggio attuale: {casa} ({g_casa}/{max_giocate_sq}) | {trasf} ({g_trasf}/{max_giocate_sq})")
         qc1, qc2, qc3, qc4, qc5 = st.columns(5)
         q_1 = qc1.number_input("Quota 1", min_value=0.0, step=0.05)
         q_x = qc2.number_input("Quota X", min_value=0.0, step=0.05)
@@ -46,9 +40,19 @@ def mostra_tab1(budget, max_giocate_sq):
         es_reg = r1.selectbox("Esito giocato su Sisal:", ["Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"])
         q_reg = r2.number_input("Quota Sisal:", min_value=1.01, value=1.80, step=0.05)
         sp_reg = r3.number_input("Importo (€):", min_value=0.0, value=5.0, step=1.0)
+        
+        k_casa = chiave_giocata(casa, es_reg)
+        k_trasf = chiave_giocata(trasf, es_reg)
+        gc = st.session_state.storico_squadre.get(k_casa, 0)
+        gt = st.session_state.storico_squadre.get(k_trasf, 0)
+        if gc >= max_giocate_sq or gt >= max_giocate_sq:
+            st.warning(f"⚠️ Limite raggiunto su **{es_reg}**: {casa} ({gc}/{max_giocate_sq}) | {trasf} ({gt}/{max_giocate_sq}) — Puoi giocare un altro esito (es. Over/Gol)!")
+        else:
+            st.caption(f"Conteggio su `{es_reg}`: {casa} ({gc}/{max_giocate_sq}) | {trasf} ({gt}/{max_giocate_sq})")
+
         if st.button("✅ Registra Giocata Singola (Con Verifica Auto)"):
-            st.session_state.storico_squadre[casa] = g_casa + 1
-            st.session_state.storico_squadre[trasf] = g_trasf + 1
+            st.session_state.storico_squadre[k_casa] = gc + 1
+            st.session_state.storico_squadre[k_trasf] = gt + 1
             st.session_state.registro_spese.append({
                 "Data": date.today(),
                 "Pagina": "Verifica Sisal",
@@ -57,7 +61,7 @@ def mostra_tab1(budget, max_giocate_sq):
                 "Vinto (€)": 0.0,
                 "Potenziale (€)": round(sp_reg * q_reg, 2),
                 "Stato": "⏳ In corso",
-                "Dettagli": f"{code_c}^{casa}^{trasf}^{es_reg}"
+                "Dettagli": f"{code_c}^{casa}^{trasf}^{es_reg}^"
             })
             salva_tutto_su_url()
             st.rerun()
