@@ -45,6 +45,10 @@ MAPPA = {
 
 def norm(n): return MAPPA.get(n, n).lower()
 
+def chiave_giocata(squadra, esito):
+    es_clean = esito if esito.startswith("Segno ") or esito in ["Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"] else f"Segno {esito}"
+    return f"{squadra} [{es_clean}]"
+
 def carica_da_url():
     dati = {}
     raw = st.query_params.get("g", "")
@@ -150,7 +154,7 @@ def estrai_q(ev):
 
 def mostra_riepilogo_giocate(max_g):
     attivi = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
-    with st.expander(f"📋 Squadre più giocate & Storico ({len(attivi)} squadre)", expanded=False):
+    with st.expander(f"📋 Squadre & Esiti più giocati ({len(attivi)} voci)", expanded=False):
         if not attivi:
             st.caption("Nessuna giocata registrata finora.")
         else:
@@ -159,9 +163,8 @@ def mostra_riepilogo_giocate(max_g):
             for pos, (k, v) in enumerate(ordinati, 1):
                 medaglia = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
                 righe_st.append({
-                    "Classifica": f"{medaglia}{k}",
-                    "Volte Giocata": v,
-                    "Limite": f"{v}/{max_g}",
+                    "Squadra [Esito]": f"{medaglia}{k}",
+                    "Volte": f"{v}/{max_g}",
                     "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"
                 })
             st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
