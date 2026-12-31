@@ -49,6 +49,39 @@ def chiave_giocata(squadra, esito):
     es_clean = esito if esito.startswith("Segno ") or esito in ["Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"] else f"Segno {esito}"
     return f"{squadra} [{es_clean}]"
 
+def verifica_schedina_esistente(lista_eventi_nuovi):
+    # lista_eventi_nuovi: lista di tuple (casa, trasf, esito)
+    if not lista_eventi_nuovi:
+        return False, ""
+    set_nuovo = set((c.strip().lower(), t.strip().lower(), e.strip().lower()) for c, t, e in lista_eventi_nuovi)
+    for r in st.session_state.registro_spese:
+        if r.get("Stato") == "❌ PERSA":
+            continue
+        dett = str(r.get("Dettagli", "")).strip()
+        if not dett:
+            continue
+        set_salvato = set()
+        for ev in dett.split("~"):
+            parti = ev.split("^")
+            if len(parti) >= 4:
+                set_salvato.add((parti[1].strip().lower(), parti[2].strip().lower(), parti[3].strip().lower()))
+        if set_nuovo == set_salvato:
+            return True, f"Schedina identica già salvata il {r.get('Data')} ({r.get('Stato', 'In corso')})"
+    return False, ""
+
+def estrai_singole_gia_giocate():
+    gia_giocate = set()
+    for r in st.session_state.registro_spese:
+        if r.get("Stato") == "❌ PERSA":
+            continue
+        dett = str(r.get("Dettagli", "")).strip()
+        if dett:
+            for ev in dett.split("~"):
+                parti = ev.split("^")
+                if len(parti) >= 4:
+                    gia_giocate.add((parti[1].strip().lower(), parti[2].strip().lower(), parti[3].strip().lower()))
+    return gia_giocate
+
 def carica_da_url():
     dati = {}
     raw = st.query_params.get("g", "")
@@ -150,22 +183,3 @@ def estrai_q(ev):
                     if o.get('point') == 2.5:
                         if o['name'] == 'Over': qov.append(o['price'])
                         elif o['name'] == 'Under': qun.append(o['price'])
-    return {"1": round(np.mean(q1), 2) if q1 else 0.0, "X": round(np.mean(qx), 2) if qx else 0.0, "2": round(np.mean(q2), 2) if q2 else 0.0, "Over 2.5": round(np.mean(qov), 2) if qov else 0.0, "Under 2.5": round(np.mean(qun), 2) if qun else 0.0, "Gol (GG)": 0.0, "NoGol (NG)": 0.0, "agg": agg}
-
-def mostra_riepilogo_giocate(max_g):
-    attivi = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
-    with st.expander(f"📋 Squadre & Esiti più giocati ({len(attivi)} voci)", expanded=False):
-        if not attivi:
-            st.caption("Nessuna giocata registrata finora.")
-        else:
-            ordinati = sorted(attivi.items(), key=lambda x: x[1], reverse=True)
-            righe_st = []
-            for pos, (k, v) in enumerate(ordinati, 1):
-                medaglia = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
-                righe_st.append({
-                    "Squadra [Esito]": f"{medaglia}{k}",
-                    "Volte": f"{v}/{max_g}",
-                    "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"
-                })
-            st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
-# FINE FILE
