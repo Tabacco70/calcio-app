@@ -84,6 +84,20 @@ def mostra_tab4():
         k2.metric("Incassato", f"{tot_vinto:.2f} €")
         k3.metric("Netto", f"{netto:+.2f} €", delta=f"{netto:+.2f} €")
 
+        # SEZIONE GRAFICI ANDAMENTO BILANCIO
+        if not df_filtrato.empty:
+            with st.expander("📈 Grafici Andamento Bilancio", expanded=True):
+                df_g = df_filtrato.copy()
+                df_g["Netto Giorno (€)"] = df_g["Vinto (€)"] - df_g["Speso (€)"]
+                df_giornaliero = df_g.groupby("Data", as_index=True)[["Speso (€)", "Vinto (€)", "Netto Giorno (€)"]].sum().sort_index()
+                df_giornaliero["Bilancio Cumulativo (€)"] = df_giornaliero["Netto Giorno (€)"].cumsum()
+
+                st.caption("Andamento Cumulativo Profitto / Perdita (€)")
+                st.line_chart(df_giornaliero[["Bilancio Cumulativo (€)"]], height=220)
+
+                st.caption("Confronto Speso vs Incassato per Giorno (€)")
+                st.bar_chart(df_giornaliero[["Speso (€)", "Vinto (€)"]], height=220)
+
         st.markdown("### 📋 Le tue Schedine (in colonna)")
         for idx, r in df_filtrato.iloc[::-1].iterrows():
             with st.container(border=True):
