@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 from datetime import timedelta, date
-from motore import carica_dati, salva_tutto_su_url
+from motore import carica_dati, salva_tutto_su_url, chiave_giocata
 
 def verifica_esito_singolo(df, casa, trasf, esito, data_giocata):
     m = df[(df['HomeTeam'] == casa) & (df['AwayTeam'] == trasf)]
@@ -29,21 +29,23 @@ def controlla_tutte_le_giocate():
     for r in st.session_state.registro_spese:
         dett = str(r.get("Dettagli", "")).strip()
         if not dett or r.get("Stato") in ["✅ VINTA", "❌ PERSA"]: continue
-        stati_ev, squadre_coinvolte = [], []
+        stati_ev, voci_coinvolte = [], []
         for ev in dett.split("~"):
             parti = ev.split("^")
-            if len(parti) == 4:
-                squadre_coinvolte.append((parti[1], parti[2]))
+            if len(parti) >= 4:
+                voci_coinvolte.append((parti[1], parti[2], parti[3]))
                 df = carica_dati(parti[0])
                 stati_ev.append(verifica_esito_singolo(df, parti[1], parti[2], parti[3], r["Data"]) if not df.empty else "IN_CORSO")
         if not stati_ev: continue
         if "PERSA" in stati_ev:
             r["Stato"], r["Vinto (€)"] = "❌ PERSA", 0.0
-            for c_n, t_n in squadre_coinvolte:
-                if st.session_state.storico_squadre.get(c_n, 0) > 0:
-                    st.session_state.storico_squadre[c_n] -= 1
-                if st.session_state.storico_squadre.get(t_n, 0) > 0:
-                    st.session_state.storico_squadre[t_n] -= 1
+            for c_n, t_n, es_n in voci_coinvolte:
+                kc = chiave_giocata(c_n, es_n)
+                kt = chiave_giocata(t_n, es_n)
+                if st.session_state.storico_squadre.get(kc, 0) > 0:
+                    st.session_state.storico_squadre[kc] -= 1
+                if st.session_state.storico_squadre.get(kt, 0) > 0:
+                    st.session_state.storico_squadre[kt] -= 1
             aggiornate += 1
         elif all(s == "VINTA" for s in stati_ev):
             r["Stato"] = "✅ VINTA"
@@ -84,17 +86,14 @@ def mostra_tab4():
         k2.metric("Incassato", f"{tot_vinto:.2f} €")
         k3.metric("Netto", f"{netto:+.2f} €", delta=f"{netto:+.2f} €")
 
-        # SEZIONE GRAFICI ANDAMENTO BILANCIO
         if not df_filtrato.empty:
             with st.expander("📈 Grafici Andamento Bilancio", expanded=True):
                 df_g = df_filtrato.copy()
                 df_g["Netto Giorno (€)"] = df_g["Vinto (€)"] - df_g["Speso (€)"]
                 df_giornaliero = df_g.groupby("Data", as_index=True)[["Speso (€)", "Vinto (€)", "Netto Giorno (€)"]].sum().sort_index()
                 df_giornaliero["Bilancio Cumulativo (€)"] = df_giornaliero["Netto Giorno (€)"].cumsum()
-
                 st.caption("Andamento Cumulativo Profitto / Perdita (€)")
                 st.line_chart(df_giornaliero[["Bilancio Cumulativo (€)"]], height=220)
-
                 st.caption("Confronto Speso vs Incassato per Giorno (€)")
                 st.bar_chart(df_giornaliero[["Speso (€)", "Vinto (€)"]], height=220)
 
@@ -107,7 +106,7 @@ def mostra_tab4():
                 vinto_r = float(r.get("Vinto (€)", 0.0))
                 origine = r['Descrizione'].split(':')[0]
 
-                st.markdown(f"**{stato_r}** — 📅 `{r['Data']}`")
+                st.markdown(f"**{stato_r}** — 📅 Giocata il `{r['Data']}`")
                 st.caption(f"Provenienza: {origine}")
                 st.markdown(f"💶 Speso: **{speso_r:.2f} €** | 🎯 Vincita Pot.: **{pot_r:.2f} €**")
 
@@ -115,7 +114,9 @@ def mostra_tab4():
                 if dett:
                     for ev in dett.split("~"):
                         parti = ev.split("^")
-                        if len(parti) == 4:
+                        if len(parti) >= 5 and parti[4]:
+                            st.markdown(f"• 🕒 `{parti[4]}` | **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`")
+                        elif len(parti) >= 4:
                             st.markdown(f"• **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`")
                 else:
                     st.write(r["Descrizione"])
