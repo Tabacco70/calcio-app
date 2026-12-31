@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 from datetime import datetime, timezone, timedelta, date
-from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, mostra_riepilogo_giocate, salva_tutto_su_url
+from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata
 
 def mostra_tab3(max_giocate_sq):
     mostra_riepilogo_giocate(max_giocate_sq)
@@ -33,18 +33,27 @@ def mostra_tab3(max_giocate_sq):
                     cc = next((s for s in sqs if norm(s) in ha or ha in norm(s)), None)
                     tc = next((s for s in sqs if norm(s) in aa or aa in norm(s)), None)
                     if cc and tc and cc != tc:
-                        gc, gt = st.session_state.storico_squadre.get(cc, 0), st.session_state.storico_squadre.get(tc, 0)
-                        if gc >= max_giocate_sq or gt >= max_giocate_sq: continue
                         res, qev = calcola_prob(df, cc, tc), estrai_q(ev)
                         if filtro_merc == "Solo 1X2": mercati_ok = ["1", "X", "2"]
                         elif filtro_merc == "Solo Over/Under 2.5": mercati_ok = ["Over 2.5", "Under 2.5"]
                         elif filtro_merc == "Solo Gol/NoGol": mercati_ok = ["Gol (GG)", "NoGol (NG)"]
                         else: mercati_ok = ["1", "X", "2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"]
-                        miglior_sg = max(mercati_ok, key=lambda m: res[m])
+                        
+                        # Filtra solo gli esiti non ancora bloccati a 3 giocate per queste squadre
+                        mercati_disp = []
+                        for m in mercati_ok:
+                            es_lbl = f"Segno {m}" if m in ["1", "X", "2"] else m
+                            if st.session_state.storico_squadre.get(chiave_giocata(cc, es_lbl), 0) < max_giocate_sq and st.session_state.storico_squadre.get(chiave_giocata(tc, es_lbl), 0) < max_giocate_sq:
+                                mercati_disp.append(m)
+                        if not mercati_disp: continue
+                        
+                        miglior_sg = max(mercati_disp, key=lambda m: res[m])
                         prob_max, q_book = res[miglior_sg], qev[miglior_sg]
                         q_eff = float(q_book) if q_book > 1.0 else round(100.0 / prob_max, 2)
                         ev_val = ((prob_max / 100.0) * q_book - 1) * 100 if q_book > 1.0 else 0.0
                         esito_txt = f"Segno {miglior_sg}" if miglior_sg in ["1", "X", "2"] else miglior_sg
+                        gc = st.session_state.storico_squadre.get(chiave_giocata(cc, esito_txt), 0)
+                        gt = st.session_state.storico_squadre.get(chiave_giocata(tc, esito_txt), 0)
                         lista_pronostici.append({"Gioca": False, "Partita": f"{cc} vs {tc}", "Pronostico": esito_txt, "Quota": q_eff, "Prob.": f"{prob_max:.1f}%", "Giocate": f"{gc}/{max_giocate_sq} - {gt}/{max_giocate_sq}", "Campionato": nc.split(" - ")[1], "Data": d_ora, "EV": f"{ev_val:+.1f}%" if q_book > 1.0 else "-", "casa": cc, "trasf": tc, "code": inf["code"], "p_ord": prob_max})
             lista_pronostici.sort(key=lambda x: x["p_ord"], reverse=True)
             st.session_state["pronostici_top"] = lista_pronostici
@@ -63,19 +72,21 @@ def mostra_tab3(max_giocate_sq):
             for idx, row in sel_top.iterrows():
                 q_tot_top *= float(row["Quota"])
                 c_n, t_n = df_top.loc[idx, "casa"], df_top.loc[idx, "trasf"]
-                cd_n, es_n = df_top.loc[idx, "code"], row["Pronostico"]
-                dett_top.append(f"{cd_n}^{c_n}^{t_n}^{es_n}")
+                cd_n, es_n, dt_n = df_top.loc[idx, "code"], row["Pronostico"], row["Data"]
+                dett_top.append(f"{cd_n}^{c_n}^{t_n}^{es_n}^{dt_n}")
                 nomi_top.append(f"{c_n}-{t_n} ({es_n})")
-                sq_da_agg.append((c_n, t_n))
+                sq_da_agg.append((c_n, t_n, es_n))
             st.markdown("---")
             gt1, gt2, gt3 = st.columns([1.2, 1.2, 1.6])
             imp_top = gt1.number_input("Importo Giocata (€):", min_value=0.5, value=5.0, step=1.0, key="imp_top")
             vinc_pot_top = round(imp_top * q_tot_top, 2)
             gt2.metric("Quota Totale", f"{q_tot_top:.2f}", f"Vincita: {vinc_pot_top:.2f} €")
             if gt3.button("📌 Conferma e Salva per Verifica Auto", type="primary", key="btn_salva_top"):
-                for c_n, t_n in sq_da_agg:
-                    st.session_state.storico_squadre[c_n] = st.session_state.storico_squadre.get(c_n, 0) + 1
-                    st.session_state.storico_squadre[t_n] = st.session_state.storico_squadre.get(t_n, 0) + 1
+                for c_n, t_n, es_n in sq_da_agg:
+                    kc = chiave_giocata(c_n, es_n)
+                    kt = chiave_giocata(t_n, es_n)
+                    st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                    st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
                 tipo_g = "Singola" if len(sel_top) == 1 else f"Multipla ({len(sel_top)})"
                 st.session_state.registro_spese.append({
                     "Data": date.today(),
