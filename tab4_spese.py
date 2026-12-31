@@ -88,22 +88,46 @@ def mostra_tab4():
             df_filtrato = df_sp[(df_sp["Data"] >= sp_da) & (df_sp["Data"] <= sp_a)]
         else:
             df_filtrato = df_sp
+
         tot_speso, tot_vinto = df_filtrato["Speso (€)"].sum(), df_filtrato["Vinto (€)"].sum()
         netto = tot_vinto - tot_speso
         k1, k2, k3 = st.columns(3)
         k1.metric("Totale Speso", f"{tot_speso:.2f} €")
         k2.metric("Totale Incassato", f"{tot_vinto:.2f} €")
         k3.metric("Bilancio Netto", f"{netto:+.2f} €", delta=f"{netto:+.2f} €")
-        col_vis = [c for c in ["Data", "Stato", "Descrizione", "Speso (€)", "Potenziale (€)", "Vinto (€)"] if c in df_filtrato.columns]
-        df_sp_edit = st.data_editor(df_filtrato[col_vis], num_rows="dynamic", use_container_width=True, key="editor_spese")
-        if st.button("💾 Salva Modifiche Tabella"):
-            for idx, row in df_sp_edit.iterrows():
-                for c in col_vis: df_sp.loc[idx, c] = row[c]
-            df_sp = df_sp.loc[df_sp.index.isin(df_sp_edit.index) | ~df_sp.index.isin(df_filtrato.index)]
-            st.session_state.registro_spese = df_sp.to_dict("records")
-            salva_tutto_su_url()
-            st.success("Modifiche salvate!")
-            st.rerun()
+
+        st.markdown("### 📋 Dettaglio Schedine Giocate")
+        for idx, r in df_filtrato.iloc[::-1].iterrows():
+            stato_r = r.get("Stato", "⏳ In corso")
+            speso_r = float(r.get("Speso (€)", 0.0))
+            pot_r = float(r.get("Potenziale (€)", 0.0))
+            vinto_r = float(r.get("Vinto (€)", 0.0))
+            titolo_card = f"{stato_r} | {r['Data']} | Speso: {speso_r:.2f}€ (Pot: {pot_r:.2f}€)"
+            with st.expander(titolo_card, expanded=True):
+                st.markdown(f"**Origine:** {r['Descrizione'].split(':')[0]}")
+                dett = str(r.get("Dettagli", "")).strip()
+                if dett:
+                    for ev in dett.split("~"):
+                        parti = ev.split("^")
+                        if len(parti) == 4:
+                            st.markdown(f"⚽ **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`")
+                else:
+                    st.write(r["Descrizione"])
+                if vinto_r > 0:
+                    st.success(f"💰 Incassato: **{vinto_r:.2f} €**")
+
+        st.markdown("---")
+        with st.expander("✏️ Modifica manuale importi o elimina righe"):
+            col_vis = [c for c in ["Data", "Stato", "Descrizione", "Speso (€)", "Potenziale (€)", "Vinto (€)"] if c in df_filtrato.columns]
+            df_sp_edit = st.data_editor(df_filtrato[col_vis], num_rows="dynamic", use_container_width=True, key="editor_spese")
+            if st.button("💾 Salva Modifiche Tabella"):
+                for idx, row in df_sp_edit.iterrows():
+                    for c in col_vis: df_sp.loc[idx, c] = row[c]
+                df_sp = df_sp.loc[df_sp.index.isin(df_sp_edit.index) | ~df_sp.index.isin(df_filtrato.index)]
+                st.session_state.registro_spese = df_sp.to_dict("records")
+                salva_tutto_su_url()
+                st.success("Modifiche salvate!")
+                st.rerun()
     else:
         st.info("Nessuna giocata salvata finora.")
 # FINE FILE
