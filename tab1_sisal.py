@@ -49,6 +49,16 @@ def mostra_tab1(budget, max_giocate_sq):
         if st.button("✅ Registra Giocata Singola (Con Verifica Auto)"):
             st.session_state.storico_squadre[casa] = g_casa + 1
             st.session_state.storico_squadre[trasf] = g_trasf + 1
-            st.session_state.registro_spese.append({"Data": date.today(), "Descrizione": f"{casa} vs {trasf} ({es_reg} @ {q_reg:.2f})", "Speso (€)": float(sp_reg), "Vinto (€)": 0.0, "Potenziale (€)": round(sp_reg * q_reg, 2), "Stato": "⏳ In corso", "Dettagli": f"{code_c}^{casa}^{trasf}^{es_reg}"})
+            st.session_state.registro_spese.append({
+                "Data": date.today(),
+                "Pagina": "Verifica Sisal",
+                "Descrizione": f"[Verifica Sisal] {casa} vs {trasf} ({es_reg} @ {q_reg:.2f})",
+                "Speso (€)": float(sp_reg),
+                "Vinto (€)": 0.0,
+                "Potenziale (€)": round(sp_reg * q_reg, 2),
+                "Stato": "⏳ In corso",
+                "Dettagli": f"{code_c}^{casa}^{trasf}^{es_reg}"
+            })
             salva_tutto_su_url()
             st.rerun()
+# FINE FILE
