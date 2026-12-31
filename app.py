@@ -5,6 +5,7 @@ from tab1_sisal import mostra_tab1
 from tab2_multipla import mostra_tab2
 from tab3_top import mostra_tab3
 from tab4_spese import mostra_tab4
+from tab5_manuale import mostra_tab5
 
 st.set_page_config(page_title="Analisi Calcio & Value Bet", page_icon="⚽", layout="wide")
 
@@ -16,9 +17,11 @@ if "rem_api" not in st.session_state: st.session_state.rem_api = "N/D"
 st.title("⚽ Analisi Calcio & Value Bet")
 budget, max_giocate_sq = mostra_sidebar()
 
-tab1, tab2, tab3, tab4 = st.tabs(["🔍 Verifica Sisal", "🤖 Multipla Auto", "🏆 Top Pronostici", "💶 Spese & Bilancio"])
+tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔍 Verifica Sisal", "🤖 Multipla Auto", "🏆 Top Pronostici", "✍️ Schedina Manuale", "💶 Spese & Bilancio"])
 
 with tab1: mostra_tab1(budget, max_giocate_sq)
 with tab2: mostra_tab2(budget, max_giocate_sq)
 with tab3: mostra_tab3(max_giocate_sq)
-with tab4: mostra_tab4()
+with tab4: mostra_tab5(max_giocate_sq)
+with tab5: mostra_tab4()
+# FINE FILE
