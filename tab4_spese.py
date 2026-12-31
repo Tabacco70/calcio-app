@@ -53,30 +53,18 @@ def controlla_tutte_le_giocate():
     return aggiornate
 
 def mostra_tab4():
-    st.subheader("💶 Registro Spese & Verifica Automatica Risultati")
-    if st.button("🔄 Verifica Risultati Partite Concluse (0 Crediti API)", type="primary"):
+    st.subheader("💶 Registro Spese & Verifica Risultati")
+    if st.button("🔄 Verifica Risultati Concluse (0 Crediti)", type="primary"):
         with st.spinner("Controllo risultati ufficiali..."):
             n_agg = controlla_tutte_le_giocate()
             if n_agg > 0:
-                st.success(f"Aggiornate {n_agg} giocate (e scalato -1 alle squadre delle schedine perse)!")
+                st.success(f"Aggiornate {n_agg} giocate!")
                 st.rerun()
             else:
                 st.info("Nessun nuovo risultato definitivo trovato.")
 
-    with st.expander("➕ Aggiungi spesa manuale"):
-        with st.form("nuova_spesa", clear_on_submit=True):
-            sp1, sp2, sp3, sp4 = st.columns(4)
-            sp_data = sp1.date_input("Data giocata", value=date.today())
-            sp_desc = sp2.text_input("Descrizione", value="Giocata Manuale")
-            sp_euro = sp3.number_input("Speso (€)", min_value=0.0, value=5.0, step=1.0)
-            sp_vinto = sp4.number_input("Vinto (€)", min_value=0.0, value=0.0, step=1.0)
-            if st.form_submit_button("Salva"):
-                st.session_state.registro_spese.append({"Data": sp_data, "Descrizione": sp_desc, "Speso (€)": float(sp_euro), "Vinto (€)": float(sp_vinto), "Potenziale (€)": float(sp_vinto), "Stato": "✅ VINTA" if sp_vinto > 0 else "⏳ In corso", "Dettagli": ""})
-                salva_tutto_su_url()
-                st.rerun()
-
     st.markdown("---")
-    tipo_filtro = st.radio("Periodo di calcolo bilancio:", ["Dall'inizio (Totale)", "Da data a data specifica"], horizontal=True)
+    tipo_filtro = st.radio("Periodo bilancio:", ["Dall'inizio (Totale)", "Da data a data specifica"], horizontal=True)
     lista_spese = st.session_state.registro_spese
     if lista_spese:
         df_sp = pd.DataFrame(lista_spese)
@@ -92,42 +80,47 @@ def mostra_tab4():
         tot_speso, tot_vinto = df_filtrato["Speso (€)"].sum(), df_filtrato["Vinto (€)"].sum()
         netto = tot_vinto - tot_speso
         k1, k2, k3 = st.columns(3)
-        k1.metric("Totale Speso", f"{tot_speso:.2f} €")
-        k2.metric("Totale Incassato", f"{tot_vinto:.2f} €")
-        k3.metric("Bilancio Netto", f"{netto:+.2f} €", delta=f"{netto:+.2f} €")
+        k1.metric("Speso", f"{tot_speso:.2f} €")
+        k2.metric("Incassato", f"{tot_vinto:.2f} €")
+        k3.metric("Netto", f"{netto:+.2f} €", delta=f"{netto:+.2f} €")
 
-        st.markdown("### 📋 Dettaglio Schedine Giocate")
+        st.markdown("### 📋 Le tue Schedine (in colonna)")
         for idx, r in df_filtrato.iloc[::-1].iterrows():
-            stato_r = r.get("Stato", "⏳ In corso")
-            speso_r = float(r.get("Speso (€)", 0.0))
-            pot_r = float(r.get("Potenziale (€)", 0.0))
-            vinto_r = float(r.get("Vinto (€)", 0.0))
-            titolo_card = f"{stato_r} | {r['Data']} | Speso: {speso_r:.2f}€ (Pot: {pot_r:.2f}€)"
-            with st.expander(titolo_card, expanded=True):
-                st.markdown(f"**Origine:** {r['Descrizione'].split(':')[0]}")
+            with st.container(border=True):
+                stato_r = r.get("Stato", "⏳ In corso")
+                speso_r = float(r.get("Speso (€)", 0.0))
+                pot_r = float(r.get("Potenziale (€)", 0.0))
+                vinto_r = float(r.get("Vinto (€)", 0.0))
+                origine = r['Descrizione'].split(':')[0]
+
+                st.markdown(f"**{stato_r}** — 📅 `{r['Data']}`")
+                st.caption(f"Provenienza: {origine}")
+                st.markdown(f"💶 Speso: **{speso_r:.2f} €** | 🎯 Vincita Pot.: **{pot_r:.2f} €**")
+
                 dett = str(r.get("Dettagli", "")).strip()
                 if dett:
                     for ev in dett.split("~"):
                         parti = ev.split("^")
                         if len(parti) == 4:
-                            st.markdown(f"⚽ **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`")
+                            st.markdown(f"• **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`")
                 else:
                     st.write(r["Descrizione"])
+
                 if vinto_r > 0:
                     st.success(f"💰 Incassato: **{vinto_r:.2f} €**")
 
-        st.markdown("---")
-        with st.expander("✏️ Modifica manuale importi o elimina righe"):
-            col_vis = [c for c in ["Data", "Stato", "Descrizione", "Speso (€)", "Potenziale (€)", "Vinto (€)"] if c in df_filtrato.columns]
-            df_sp_edit = st.data_editor(df_filtrato[col_vis], num_rows="dynamic", use_container_width=True, key="editor_spese")
-            if st.button("💾 Salva Modifiche Tabella"):
-                for idx, row in df_sp_edit.iterrows():
-                    for c in col_vis: df_sp.loc[idx, c] = row[c]
-                df_sp = df_sp.loc[df_sp.index.isin(df_sp_edit.index) | ~df_sp.index.isin(df_filtrato.index)]
-                st.session_state.registro_spese = df_sp.to_dict("records")
-                salva_tutto_su_url()
-                st.success("Modifiche salvate!")
-                st.rerun()
+                c_mod1, c_mod2, c_del = st.columns([1.2, 1, 1])
+                nuovo_vinto = c_mod1.number_input("Aggiorna Vinto (€)", min_value=0.0, value=vinto_r, step=1.0, key=f"v_{idx}")
+                if c_mod2.button("💾 Salva", key=f"s_{idx}"):
+                    st.session_state.registro_spese[idx]["Vinto (€)"] = float(nuovo_vinto)
+                    if nuovo_vinto > 0:
+                        st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
+                    salva_tutto_su_url()
+                    st.rerun()
+                if c_del.button("🗑️ Elimina", key=f"d_{idx}"):
+                    st.session_state.registro_spese.pop(idx)
+                    salva_tutto_su_url()
+                    st.rerun()
     else:
         st.info("Nessuna giocata salvata finora.")
 # FINE FILE
