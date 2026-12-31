@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 from datetime import datetime, timezone, timedelta, date
-from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, calcola_kelly, mostra_riepilogo_giocate, salva_tutto_su_url
+from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, calcola_kelly, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata
 
 def mostra_tab2(budget, max_giocate_sq):
     mostra_riepilogo_giocate(max_giocate_sq)
@@ -35,10 +35,13 @@ def mostra_tab2(budget, max_giocate_sq):
                     cc = next((s for s in sqs if norm(s) in ha or ha in norm(s)), None)
                     tc = next((s for s in sqs if norm(s) in aa or aa in norm(s)), None)
                     if cc and tc and cc != tc:
-                        if st.session_state.storico_squadre.get(cc, 0) >= max_giocate_sq or st.session_state.storico_squadre.get(tc, 0) >= max_giocate_sq: continue
                         res, qev = calcola_prob(df, cc, tc), estrai_q(ev)
                         ms, best_sc = None, -999
                         for sg in ["1", "X", "2", "Over 2.5", "Under 2.5"]:
+                            esito_lbl = f"Segno {sg}" if sg in ["1", "X", "2"] else sg
+                            # Controlla limite specifico per Squadra + Esito
+                            if st.session_state.storico_squadre.get(chiave_giocata(cc, esito_lbl), 0) >= max_giocate_sq: continue
+                            if st.session_state.storico_squadre.get(chiave_giocata(tc, esito_lbl), 0) >= max_giocate_sq: continue
                             q, p = qev[sg], res[sg]
                             if q > 1.05:
                                 pq, ev_v = (1/q)*100, ((p/100)*q - 1)*100
@@ -46,7 +49,7 @@ def mostra_tab2(budget, max_giocate_sq):
                                     sc = p + (ev_v * 0.5)
                                     if sc > best_sc:
                                         best_sc = sc
-                                        ms = {"Gioca": True, "Data": d_ora, "Campionato": nc, "code": inf["code"], "Partita": f"{cc} vs {tc}", "casa": cc, "trasf": tc, "Esito": f"Segno {sg}" if sg in ["1","X","2"] else sg, "Quota": float(q), "Tua Prob.": f"{p:.1f}%", "p_num": float(p)}
+                                        ms = {"Gioca": True, "Data": d_ora, "Campionato": nc, "code": inf["code"], "Partita": f"{cc} vs {tc}", "casa": cc, "trasf": tc, "Esito": esito_lbl, "Quota": float(q), "Tua Prob.": f"{p:.1f}%", "p_num": float(p)}
                         if ms: cand.append(ms)
             if not cand:
                 st.warning("Nessuna partita disponibile.")
@@ -56,18 +59,19 @@ def mostra_tab2(budget, max_giocate_sq):
                 sel, qt, pc = [], 1.0, 1.0
                 conteggio_temp = dict(st.session_state.storico_squadre)
                 for it in cand:
-                    c_nome, t_nome = it["casa"], it["trasf"]
-                    if conteggio_temp.get(c_nome, 0) >= max_giocate_sq or conteggio_temp.get(t_nome, 0) >= max_giocate_sq: continue
+                    kc = chiave_giocata(it["casa"], it["Esito"])
+                    kt = chiave_giocata(it["trasf"], it["Esito"])
+                    if conteggio_temp.get(kc, 0) >= max_giocate_sq or conteggio_temp.get(kt, 0) >= max_giocate_sq: continue
                     npc, nqt = pc * (it["p_num"] / 100.0), qt * it["Quota"]
                     if npc >= (target_pcomb / 100.0) and (npc * 100) > (100 / nqt):
                         sel.append(it); qt, pc = nqt, npc
-                        conteggio_temp[c_nome] = conteggio_temp.get(c_nome, 0) + 1
-                        conteggio_temp[t_nome] = conteggio_temp.get(t_nome, 0) + 1
+                        conteggio_temp[kc] = conteggio_temp.get(kc, 0) + 1
+                        conteggio_temp[kt] = conteggio_temp.get(kt, 0) + 1
                     else:
                         if not sel:
                             sel.append(it); qt, pc = nqt, npc
-                            conteggio_temp[c_nome] = conteggio_temp.get(c_nome, 0) + 1
-                            conteggio_temp[t_nome] = conteggio_temp.get(t_nome, 0) + 1
+                            conteggio_temp[kc] = conteggio_temp.get(kc, 0) + 1
+                            conteggio_temp[kt] = conteggio_temp.get(kt, 0) + 1
                         break
                 st.session_state.ultima_multipla = sel
                 st.session_state.rem_api = rem_u
@@ -94,9 +98,11 @@ def mostra_tab2(budget, max_giocate_sq):
             if st.button("📌 Conferma Schedina (+1 Squadre e Salva per Verifica Auto)"):
                 dett_lista = []
                 for it in part_confermate:
-                    st.session_state.storico_squadre[it["casa"]] = st.session_state.storico_squadre.get(it["casa"], 0) + 1
-                    st.session_state.storico_squadre[it["trasf"]] = st.session_state.storico_squadre.get(it["trasf"], 0) + 1
-                    dett_lista.append(f"{it['code']}^{it['casa']}^{it['trasf']}^{it['Esito']}")
+                    kc = chiave_giocata(it["casa"], it["Esito"])
+                    kt = chiave_giocata(it["trasf"], it["Esito"])
+                    st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                    st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
+                    dett_lista.append(f"{it['code']}^{it['casa']}^{it['trasf']}^{it['Esito']}^{it['Data']}")
                 nomi_breve = ", ".join([f"{x['casa']}-{x['trasf']} ({x['Esito']})" for x in part_confermate])
                 st.session_state.registro_spese.append({
                     "Data": date.today(),
