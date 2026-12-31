@@ -131,7 +131,6 @@ def mostra_tab4():
                 if vinto_r > 0:
                     st.success(f"💰 Incassato: **{vinto_r:.2f} €**")
 
-                # MENU MODIFICA COMPLETA (Squadre, Esito, Importo, Moltiplicatore, Vincita)
                 with st.expander("✏️ Modifica Importo, Moltiplicatore o Squadre"):
                     m_c1, m_c2, m_c3 = st.columns(3)
                     nuovo_speso = m_c1.number_input("Importo Speso (€)", min_value=0.0, value=speso_r, step=0.5, key=f"sp_{idx}")
@@ -140,7 +139,7 @@ def mostra_tab4():
 
                     nuovi_eventi = []
                     if eventi_parsed:
-                        st.markdown("**Modifica Squadre / Esito (oppure svuota il nome per rimuovere la partita):**")
+                        st.markdown("**Modifica Squadre / Esito (svuota il nome per rimuovere la partita):**")
                         for i_ev, ev_d in enumerate(eventi_parsed):
                             st.caption(f"Partita #{i_ev+1} ({codice_to_camp.get(ev_d['code'], ev_d['code'])})")
                             ec1, ec2, ec3 = st.columns([1.2, 1.2, 1])
@@ -152,7 +151,6 @@ def mostra_tab4():
                             nuovi_eventi.append({"code": ev_d["code"], "casa": n_casa.strip(), "trasf": n_trasf.strip(), "esito": n_esito, "ora": ev_d["ora"]})
 
                     if st.button("💾 Salva Tutte le Modifiche", type="primary", key=f"save_all_{idx}"):
-                        # 1. Aggiorna contatore squadre (scala vecchie, somma nuove)
                         for old_ev in eventi_parsed:
                             kc_old = chiave_giocata(old_ev["casa"], old_ev["esito"])
                             kt_old = chiave_giocata(old_ev["trasf"], old_ev["esito"])
@@ -170,3 +168,5 @@ def mostra_tab4():
                                 nomi_agg.append(f"{new_ev['casa']}-{new_ev['trasf']} ({new_ev['esito']})")
 
                         nuovo_pot = round(nuovo_speso * nuovo_molt, 2)
+                        st.session_state.registro_spese[idx]["Speso (€)"] = float(nuovo_speso)
+                        st.session_state.registro_spese[idx]["Potenziale (€)"] = float(nuovo_pot)
