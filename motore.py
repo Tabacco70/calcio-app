@@ -46,11 +46,10 @@ MAPPA = {
 def norm(n): return MAPPA.get(n, n).lower()
 
 def chiave_giocata(squadra, esito):
-    es_clean = esito if esito.startswith("Segno ") or esito in ["Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"] else f"Segno {esito}"
-    return f"{squadra} [{es_clean}]"
+    es_clean = esito if esito.startswith("Segno ") or esito in ("Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)") else f"Segno {esito}"
+    return f"{squadra} ({es_clean})"
 
 def verifica_schedina_esistente(lista_eventi_nuovi):
-    # lista_eventi_nuovi: lista di tuple (casa, trasf, esito)
     if not lista_eventi_nuovi:
         return False, ""
     set_nuovo = set((c.strip().lower(), t.strip().lower(), e.strip().lower()) for c, t, e in lista_eventi_nuovi)
@@ -93,7 +92,7 @@ def carica_da_url():
     return dati
 
 def carica_spese_da_url():
-    spese = []
+    spese = list()
     raw = st.query_params.get("s", "")
     if raw:
         for item in raw.split(";"):
@@ -109,7 +108,7 @@ def salva_tutto_su_url():
     if pulito: st.query_params["g"] = ",".join([f"{k}:{v}" for k, v in pulito.items()])
     elif "g" in st.query_params: del st.query_params["g"]
     if st.session_state.registro_spese:
-        righe_str = []
+        righe_str = list()
         for r in st.session_state.registro_spese:
             d_str = r["Data"].isoformat() if isinstance(r["Data"], date) else str(r["Data"])
             desc = str(r["Descrizione"]).replace("|", "-").replace(";", ",")
@@ -121,10 +120,10 @@ def salva_tutto_su_url():
 
 @st.cache_data(ttl=21600)
 def carica_dati(code):
-    for s in ["2627", "2526"]:
+    for s in ("2627", "2526"):
         try:
             df = pd.read_csv(f"{URL_CSV}{s}/{code}.csv")
-            cols = [c for c in ['Date', 'HomeTeam', 'AwayTeam', 'FTHG', 'FTAG'] if c in df.columns]
+            cols = [c for c in ('Date', 'HomeTeam', 'AwayTeam', 'FTHG', 'FTAG') if c in df.columns]
             df = df[cols].dropna()
             if len(df) > 10: return df
         except Exception: continue
@@ -135,8 +134,8 @@ def scarica_quote(key):
     try:
         res = requests.get(f"{URL_API}{key}/odds/", params={"apiKey": API_KEY, "regions": "eu", "markets": "h2h,totals", "oddsFormat": "decimal"}, timeout=10)
         if res.status_code == 200: return res.json(), res.headers.get('x-requests-remaining', 'N/D')
-        return [], f"HTTP {res.status_code}"
-    except Exception as e: return [], str(e)
+        return list(), f"HTTP {res.status_code}"
+    except Exception as e: return list(), str(e)
 
 def calcola_prob(df, c, t):
     mc, mt = df['FTHG'].mean(), df['FTAG'].mean()
@@ -165,14 +164,14 @@ def calcola_kelly(prob_pct, quota, budget):
 
 def estrai_q(ev):
     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
-    bks = sorted(ev.get('bookmakers', []), key=lambda x: x.get('last_update', ''), reverse=True)
+    bks = sorted(ev.get('bookmakers', list()), key=lambda x: x.get('last_update', ''), reverse=True)
     agg = ""
     if bks and bks[0].get('last_update'):
         try: agg = (datetime.fromisoformat(bks[0]['last_update'].replace("Z", "+00:00")) + timedelta(hours=1)).strftime("%H:%M")
         except Exception: pass
-    q1, qx, q2, qov, qun = [], [], [], [], []
+    q1, qx, q2, qov, qun = list(), list(), list(), list(), list()
     for b in bks[:5]:
-        for m in b.get('markets', []):
+        for m in b.get('markets', list()):
             if m['key'] == 'h2h':
                 for o in m['outcomes']:
                     if o['name'].lower() == ha: q1.append(o['price'])
