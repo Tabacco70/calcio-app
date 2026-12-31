@@ -76,10 +76,20 @@ def mostra_tab3(max_giocate_sq):
                 for c_n, t_n in sq_da_agg:
                     st.session_state.storico_squadre[c_n] = st.session_state.storico_squadre.get(c_n, 0) + 1
                     st.session_state.storico_squadre[t_n] = st.session_state.storico_squadre.get(t_n, 0) + 1
-                tipo_g = "Singola Top" if len(sel_top) == 1 else f"Multipla Top ({len(sel_top)})"
-                st.session_state.registro_spese.append({"Data": date.today(), "Descrizione": f"{tipo_g} Q.{q_tot_top:.2f}: {', '.join(nomi_top)}", "Speso (€)": float(imp_top), "Vinto (€)": 0.0, "Potenziale (€)": float(vinc_pot_top), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_top)})
+                tipo_g = "Singola" if len(sel_top) == 1 else f"Multipla ({len(sel_top)})"
+                st.session_state.registro_spese.append({
+                    "Data": date.today(),
+                    "Pagina": "Top Pronostici",
+                    "Descrizione": f"[Top Pronostici] {tipo_g} Q.{q_tot_top:.2f}: {', '.join(nomi_top)}",
+                    "Speso (€)": float(imp_top),
+                    "Vinto (€)": 0.0,
+                    "Potenziale (€)": float(vinc_pot_top),
+                    "Stato": "⏳ In corso",
+                    "Dettagli": "~".join(dett_top)
+                })
                 salva_tutto_su_url()
                 st.session_state["pronostici_top"] = []
                 st.rerun()
         else:
             st.info("Spunta almeno una casella 'Gioca' a sinistra della tabella per inserire l'importo e salvare.")
+# FINE FILE
