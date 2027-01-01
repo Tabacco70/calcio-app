@@ -2,13 +2,24 @@ import streamlit as st
 import pandas as pd
 from itertools import combinations
 from datetime import datetime, timezone, timedelta, date
-from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate
+from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate
 
 def mostra_tab6(max_giocate_sq):
     if "storico_sistemi" not in st.session_state:
         st.session_state.storico_sistemi = {}
 
-    mostra_riepilogo_giocate(max_giocate_sq, solo_sistemi=True)
+    attivi_sys = {k: v for k, v in st.session_state.storico_sistemi.items() if v > 0}
+    with st.expander(f"📋 Squadre & Esiti giocati nei SISTEMI ({len(attivi_sys)} voci)", expanded=False):
+        if not attivi_sys:
+            st.caption("Nessuna giocata registrata finora nei sistemi.")
+        else:
+            ordinati = sorted(attivi_sys.items(), key=lambda x: x[1], reverse=True)
+            righe_st = list()
+            for pos, (k, v) in enumerate(ordinati, 1):
+                medaglia = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
+                righe_st.append({"Squadra (Esito)": f"{medaglia}{k}", "Volte": f"{v}/{max_giocate_sq}", "Stato": "🛑 BLOCCATA" if v >= max_giocate_sq else "✅ Disponibile"})
+            st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
+
     st.subheader("🎯 Quote Vantaggiose (Value Bet) & Sistema 3 su 4")
     st.caption("Configurato per sistemi 3 su 4 (1 errore) con quote vicine a 1.80: basta indovinare 3 partite su 4 per ripagare il sistema.")
 
