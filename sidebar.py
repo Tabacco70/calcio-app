@@ -32,12 +32,15 @@ def mostra_sidebar():
                 else:
                     st.warning("Inserisci una chiave API valida.")
 
-            if len(chiavi) > 1:
+            mappa_c = st.session_state.get("crediti_per_chiave") or {}
+            if len(chiavi) >= 1:
                 st.markdown("**Elenco chiavi caricate:**")
                 for i, k in enumerate(chiavi):
+                    suf = k[-5:]
+                    cred_k = mappa_c.get(suf, "N/D")
                     stato_k = "🟢 Attiva" if i == idx_attiva else ("✅ In coda" if i > idx_attiva else "🔴 Esaurita")
-                    st.caption(f"{i+1}. `...{k[-5:]}` — {stato_k}")
-                if st.button("🔄 Azzera e riparti dalla Chiave #1", key="btn_reset_apikey"):
+                    st.caption(f"{i+1}. `...{suf}` — {stato_k} (**{cred_k} crediti**)")
+                if len(chiavi) > 1 and st.button("🔄 Azzera e riparti dalla Chiave #1", key="btn_reset_apikey"):
                     st.session_state["api_key_idx"] = 0
                     st.cache_data.clear()
                     salva_tutto_su_url()
@@ -73,6 +76,7 @@ def mostra_sidebar():
             "max_g": max_giocate_sq,
             "api_keys": chiavi,
             "api_key_idx": st.session_state.get("api_key_idx", 0),
+            "crediti_per_chiave": mappa_c,
             "squadre": st.session_state.storico_squadre,
             "risultati_manuali": st.session_state.get("risultati_manuali_match", {}),
             "spese": spese_export
@@ -88,6 +92,7 @@ def mostra_sidebar():
                     if "budget" in contenuto: st.session_state["budget_salvato"] = float(contenuto["budget"])
                     if "max_g" in contenuto: st.session_state["max_g_salvato"] = int(contenuto["max_g"])
                     if "api_keys" in contenuto: st.session_state["api_keys_list"] = contenuto["api_keys"]
+                    if "crediti_per_chiave" in contenuto: st.session_state["crediti_per_chiave"] = contenuto["crediti_per_chiave"]
                     if "squadre" in contenuto: st.session_state.storico_squadre = contenuto["squadre"]
                     if "risultati_manuali" in contenuto: st.session_state["risultati_manuali_match"] = contenuto["risultati_manuali"]
                     if "spese" in contenuto:
