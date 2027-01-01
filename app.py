@@ -27,7 +27,6 @@ with tab2: mostra_tab2(budget, max_giocate_sq)
 with tab3: mostra_tab3(max_giocate_sq)
 with tab5: mostra_tab5(max_giocate_sq)
 with tab6: mostra_tab4()
-
 with tab4:
     st.subheader("🎯 Value Bet Alta Probabilità & Sistema 3 su 4")
     st.write("Filtra per alta probabilità statistica e sviluppa un sistema a girare (es. 3 su 4) senza partite base.")
@@ -38,12 +37,12 @@ with tab4:
     d_a_s = sc2.date_input("Al giorno", value=oggi_s + timedelta(days=7), key="sys_a")
 
     sf1, sf2 = st.columns(2)
-    min_prob_s = sf1.slider("Probabilità Minima Tua (%)", 40, 85, 55, 5, key="sys_prob")
-    min_ev_s = sf2.slider("Vantaggio Minimo (EV %)", 0, 25, 3, 1, key="sys_ev")
+    min_prob_s = sf1.slider("Probabilità Minima Tua (%)", 40, 85, 60, 5, key="sys_prob")
+    min_ev_s = sf2.slider("Vantaggio Minimo (EV %)", 0, 25, 5, 1, key="sys_ev")
 
     sc4, sc5 = st.columns(2)
-    q_min_s = sc4.number_input("Quota Minima", min_value=1.10, value=1.65, step=0.05, key="sys_qmin")
-    q_max_s = sc5.number_input("Quota Massima", min_value=1.40, value=2.25, step=0.05, key="sys_qmax")
+    q_min_s = sc4.number_input("Quota Minima", min_value=1.10, value=1.70, step=0.05, key="sys_qmin")
+    q_max_s = sc5.number_input("Quota Massima", min_value=1.40, value=2.20, step=0.05, key="sys_qmax")
     solo_top_s = st.checkbox("Scansiona solo Top 6 Campionati", value=True, key="sys_top")
 
     if st.button("🔍 Cerca Pronostici Alta Probabilità & Value", type="primary", key="btn_cerca_vb"):
@@ -85,7 +84,6 @@ with tab4:
             lista_vb.sort(key=lambda x: x["p_num"], reverse=True)
             st.session_state["lista_vb_sys"] = lista_vb
             st.session_state["rem_sys"] = rem_u
-
     if st.session_state.get("lista_vb_sys"):
         lista_v = st.session_state["lista_vb_sys"]
         st.success(f"Trovati {len(lista_v)} pronostici ordinati per Probabilità % | Crediti API: {st.session_state.get('rem_sys', 'N/D')}")
@@ -179,4 +177,3 @@ with tab4:
                 st.rerun()
         elif n_sel > 0:
             st.info("Seleziona da 3 a 7 partite nel menu sopra per sviluppare il sistema.")
-
