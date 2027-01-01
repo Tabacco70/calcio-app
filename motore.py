@@ -105,6 +105,11 @@ def carica_da_url():
                 if k.strip() and v.strip().isdigit(): dati[k.strip()] = int(v.strip())
     return dati
 
+def carica_sistemi_da_url():
+    dati_gh, _ = _leggi_github()
+    if dati_gh and "sistemi" in dati_gh: return dati_gh["sistemi"]
+    return {}
+
 def carica_spese_da_url():
     dati_gh, _ = _leggi_github()
     if dati_gh and "spese" in dati_gh:
@@ -127,6 +132,7 @@ def carica_spese_da_url():
 
 def salva_tutto_su_url():
     pulito = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
+    pulito_sys = {k: v for k, v in st.session_state.get("storico_sistemi", {}).items() if v > 0}
     if pulito: st.query_params["g"] = ",".join([f"{k}:{v}" for k, v in pulito.items()])
     elif "g" in st.query_params: del st.query_params["g"]
     spese_ser = list()
@@ -149,7 +155,7 @@ def salva_tutto_su_url():
         _, sha = _leggi_github()
         url = f"{URL_GH_API}{GITHUB_REPO}/contents/{GITHUB_FILE}"
         headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
-        payload_json = json.dumps({"squadre": pulito, "spese": spese_ser}, ensure_ascii=False, indent=2)
+        payload_json = json.dumps({"squadre": pulito, "sistemi": pulito_sys, "spese": spese_ser}, ensure_ascii=False, indent=2)
         body = {"message": "Auto-save dati app", "content": base64.b64encode(payload_json.encode("utf-8")).decode("utf-8")}
         if sha: body["sha"] = sha
         try: requests.put(url, headers=headers, json=body, timeout=8)
@@ -221,11 +227,13 @@ def estrai_q(ev):
                         elif o['name'] == 'Under': qun.append(o['price'])
     return {"1": round(np.mean(q1), 2) if q1 else 0.0, "X": round(np.mean(qx), 2) if qx else 0.0, "2": round(np.mean(q2), 2) if q2 else 0.0, "Over 2.5": round(np.mean(qov), 2) if qov else 0.0, "Under 2.5": round(np.mean(qun), 2) if qun else 0.0, "Gol (GG)": 0.0, "NoGol (NG)": 0.0, "agg": agg}
 
-def mostra_riepilogo_giocate(max_g):
-    attivi = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
-    with st.expander(f"📋 Squadre & Esiti più giocati ({len(attivi)} voci)", expanded=False):
+def mostra_riepilogo_giocate(max_g, solo_sistemi=False):
+    sorgente = st.session_state.get("storico_sistemi", {}) if solo_sistemi else st.session_state.storico_squadre
+    titolo = "📋 Squadre & Esiti giocati nei SISTEMI" if solo_sistemi else "📋 Squadre & Esiti più giocati"
+    attivi = {k: v for k, v in sorgente.items() if v > 0}
+    with st.expander(f"{titolo} ({len(attivi)} voci)", expanded=False):
         if not attivi:
-            st.caption("Nessuna giocata registrata finora.")
+            st.caption("Nessuna giocata registrata finora in questa sezione.")
         else:
             ordinati = sorted(attivi.items(), key=lambda x: x[1], reverse=True)
             righe_st = list()
