@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import requests
 from datetime import datetime, timezone, timedelta, date
-from motore import API_KEY, URL_API, CAMPIONATI, norm, carica_dati, salva_tutto_su_url, chiave_giocata
+from motore import URL_API, CAMPIONATI, norm, carica_dati, salva_tutto_su_url, chiave_giocata, get_chiave_api_attiva
 
 COPPE_EXTRA = ("soccer_fa_cup", "soccer_england_efl_cup", "soccer_spain_copa_del_rey", "soccer_italy_coppa_italia", "soccer_uefa_champs_league", "soccer_uefa_europa_league")
 
@@ -10,9 +10,9 @@ def _chiave_match(casa, trasf):
     return f"{casa.strip().lower()}|{trasf.strip().lower()}"
 
 @st.cache_data(ttl=1800)
-def _scarica_risultati_api(sport_key):
+def _scarica_risultati_api(sport_key, api_key):
     try:
-        res = requests.get(f"{URL_API}{sport_key}/scores/", params={"apiKey": API_KEY, "daysFrom": 3}, timeout=8)
+        res = requests.get(f"{URL_API}{sport_key}/scores/", params={"apiKey": api_key, "daysFrom": 3}, timeout=8)
         if res.status_code == 200:
             return res.json()
     except:
@@ -56,8 +56,9 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
 
     keys_api = [v["odds"] for v in CAMPIONATI.values() if v["code"] == code_camp] + list(COPPE_EXTRA) + [v["odds"] for v in CAMPIONATI.values()]
     nc, nt = norm(casa), norm(trasf)
+    chiave_att = get_chiave_api_attiva()
     for sk in dict.fromkeys(keys_api):
-        for ev in _scarica_risultati_api(sk):
+        for ev in _scarica_risultati_api(sk, chiave_att):
             if not ev.get("completed"): continue
             ha, aa = ev.get("home_team", "").lower(), ev.get("away_team", "").lower()
             if (nc in ha or ha in nc) and (nt in aa or aa in nt):
@@ -141,7 +142,10 @@ def mostra_tab4():
         else:
             st.caption("Tutte le partite delle schedine in corso hanno già un risultato inserito.")
     st.markdown("---")
-    tipo_filtro = st.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
+    f_col1, f_col2 = st.columns(2)
+    tipo_filtro = f_col1.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
+    solo_in_corso = f_col2.checkbox("⏳ Mostra solo schedine In corso", value=False, key="chk_solo_corso")
+
     lista_spese = st.session_state.registro_spese
     if lista_spese:
         df_sp = pd.DataFrame(lista_spese)
@@ -161,8 +165,13 @@ def mostra_tab4():
         k2.metric("Incassato", f"{tot_vinto:.2f} €")
         k3.metric("Netto", f"{netto:+.2f} €", delta=f"{netto:+.2f} €")
 
+        if solo_in_corso:
+            df_da_mostrare = df_filtrato[df_filtrato["Stato"] == "⏳ In corso"]
+        else:
+            df_da_mostrare = df_filtrato
+
         if not df_filtrato.empty:
-            with st.expander("📈 Grafici Andamento Bilancio", expanded=True):
+            with st.expander("📈 Grafici Andamento Bilancio", expanded=False):
                 df_g = df_filtrato.copy()
                 df_g["Netto Giorno (€)"] = df_g["Vinto (€)"] - df_g["Speso (€)"]
                 df_giornaliero = df_g.groupby("Data", as_index=True)[["Speso (€)", "Vinto (€)", "Netto Giorno (€)"]].sum().sort_index()
@@ -172,10 +181,10 @@ def mostra_tab4():
                 st.caption("Confronto Speso vs Incassato per Giorno (€)")
                 st.bar_chart(df_giornaliero[["Speso (€)", "Vinto (€)"]], height=220)
 
-        st.markdown("### 📋 Le tue Schedine (in colonna)")
+        st.markdown(f"### 📋 Le tue Schedine ({len(df_da_mostrare)})")
         codice_to_camp = {v["code"]: k for k, v in CAMPIONATI.items()}
 
-        for idx, r in df_filtrato.iloc[::-1].iterrows():
+        for idx, r in df_da_mostrare.iloc[::-1].iterrows():
             with st.container(border=True):
                 stato_r = r.get("Stato", "⏳ In corso")
                 speso_r = float(r.get("Speso (€)", 0.0))
@@ -212,23 +221,19 @@ def mostra_tab4():
                 if vinto_r > 0:
                     st.success(f"💰 Incassato: **{vinto_r:.2f} €**")
 
-                b_v, b_p, b_del = st.columns(3)
-                if b_v.button("✅ Vinta", key=f"win_{idx}"):
+                b_v, b_p = st.columns(2)
+                if b_v.button("✅ Segna Vinta", key=f"win_{idx}"):
                     st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
                     st.session_state.registro_spese[idx]["Vinto (€)"] = float(pot_r)
                     salva_tutto_su_url()
                     st.rerun()
-                if b_p.button("❌ Persa", key=f"loss_{idx}"):
+                if b_p.button("❌ Segna Persa", key=f"loss_{idx}"):
                     st.session_state.registro_spese[idx]["Stato"] = "❌ PERSA"
                     st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
                     salva_tutto_su_url()
                     st.rerun()
-                if b_del.button("🗑️ Elimina", key=f"d_{idx}"):
-                    st.session_state.registro_spese.pop(idx)
-                    salva_tutto_su_url()
-                    st.rerun()
 
-                with st.expander("✏️ Modifica Importo, Moltiplicatore o Squadre"):
+                with st.expander("✏️ Modifica Importo, Squadre o Elimina"):
                     m_c1, m_c2, m_c3 = st.columns(3)
                     nuovo_speso = m_c1.number_input("Importo Speso (€)", min_value=0.0, value=speso_r, step=0.5, key=f"sp_{idx}")
                     nuovo_molt = m_c2.number_input("Moltiplicatore", min_value=1.00, value=max(1.00, molt_attuale), step=0.05, format="%.2f", key=f"ml_{idx}")
@@ -247,7 +252,8 @@ def mostra_tab4():
                             n_esito = ec3.selectbox("Esito", opz_es, index=idx_es, key=f"e_{idx}_{i_ev}")
                             nuovi_eventi.append({"code": ev_d["code"], "casa": n_casa.strip(), "trasf": n_trasf.strip(), "esito": n_esito, "ora": ev_d["ora"]})
 
-                    if st.button("💾 Salva Tutte le Modifiche", type="primary", key=f"save_all_{idx}"):
+                    c_act1, c_act2 = st.columns(2)
+                    if c_act1.button("💾 Salva Modifiche", type="primary", key=f"save_all_{idx}"):
                         if not str(r.get("Descrizione", "")).startswith("[Sistema"):
                             for old_ev in eventi_parsed:
                                 kc_old, kt_old = chiave_giocata(old_ev["casa"], old_ev["esito"]), chiave_giocata(old_ev["trasf"], old_ev["esito"])
@@ -276,6 +282,11 @@ def mostra_tab4():
 
                         salva_tutto_su_url()
                         st.success("Schedina aggiornata!")
+                        st.rerun()
+
+                    if c_act2.button("🗑️ Elimina Definitivamente", key=f"d_{idx}"):
+                        st.session_state.registro_spese.pop(idx)
+                        salva_tutto_su_url()
                         st.rerun()
     else:
         st.info("Nessuna giocata salvata finora.")
