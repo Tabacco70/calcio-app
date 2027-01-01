@@ -43,8 +43,7 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
                     pass
             return _valuta_gol(int(riga['FTHG']), int(riga['FTAG']), esito)
 
-    # Secondo tentativo: controlla API scores recenti
-    keys_api = [v["odds"] for v in CAMPIONATI.values() if v["code"] == code_camp] + [v["odds"] for v in CAMPIONATI.values() if v["top"]]
+    keys_api = [v["odds"] for v in CAMPIONATI.values() if v["code"] == code_camp] + [v["odds"] for v in CAMPIONATI.values()]
     nc, nt = norm(casa), norm(trasf)
     for sk in dict.fromkeys(keys_api):
         for ev in _scarica_risultati_api(sk):
@@ -90,11 +89,9 @@ def controlla_tutte_le_giocate():
             aggiornate += 1
     salva_tutto_su_url()
     return aggiornate
-
-
 def mostra_tab4():
     st.subheader("💶 Registro Spese & Verifica Risultati")
-    if st.button("🔄 Verifica Risultati Concluse", type="primary"):
+    if st.button("🔄 Verifica Risultati Concluse (CSV + API)", type="primary"):
         with st.spinner("Controllo risultati ufficiali su campionati e API..."):
             n_agg = controlla_tutte_le_giocate()
             if n_agg > 0:
@@ -236,5 +233,3 @@ def mostra_tab4():
                         st.rerun()
     else:
         st.info("Nessuna giocata salvata finora.")
-
-
