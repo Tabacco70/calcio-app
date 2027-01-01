@@ -165,7 +165,7 @@
       "Vinto (€)": 0.0,
       "Potenziale (€)": 312.43,
       "Stato": "⏳ In corso",
-      "Dettagli": "I1^Torino^Venezia^NoGol (NG)^~E0^Liverpool^Coventry^Segno 1^~I1^Roma^Frosinone^Over 2.5^~F1^Toulouse^Angers^Segno 1^~I1^Inter^Sassuolo^Over 2.5^~SP1^Villarreal^Sevilla^Gol (GG)^~I1^Como^Lecce^NoGol (NG)^~SP1^Real Madrid^Getafe^NoGol (NG)^~I1^Parma^Napoli^NoGol (NG)^~F1^Lens^Paris SG^Over 2.5^"
+      "Dettagli": "I1^Torino^Venezia^NoGol (NG)^~E0^Liverpool^Coventry^Segno 1^~I1^Roma^Frosinone^Over 2.5^~F1^Toulouse^Angers^Segno 1^~I1^Inter^Sassuolo^Over 2.5^~SP1^Villarreal^Sevilla^Gol (GG)^~I1^Como^Lecce^NoGol (NG)^03/01 15:00~SP1^Real Madrid^Getafe^NoGol (NG)^~I1^Parma^Napoli^NoGol (NG)^~F1^Lens^Paris SG^Over 2.5^"
     },
     {
       "Data": "2026-12-31",
@@ -174,7 +174,7 @@
       "Vinto (€)": 0.0,
       "Potenziale (€)": 120.04,
       "Stato": "⏳ In corso",
-      "Dettagli": "I1^Cagliari^Genoa^Under 2.5^02/01 12:30~I1^Fiorentina^Lazio^Over 2.5^~I1^Torino^Venezia^NoGol (NG)^~I1^Roma^Frosinone^Over 2.5^~I1^Inter^Sassuolo^Over 2.5^~I1^Como^Lecce^NoGol (NG)^~I1^Parma^Napoli^NoGol (NG)^"
+      "Dettagli": "I1^Cagliari^Genoa^Under 2.5^02/01 12:30~I1^Fiorentina^Lazio^Over 2.5^~I1^Torino^Venezia^NoGol (NG)^~I1^Roma^Frosinone^Over 2.5^~I1^Inter^Sassuolo^Over 2.5^~I1^Como^Lecce^NoGol (NG)^03/01 15:00~I1^Parma^Napoli^NoGol (NG)^"
     },
     {
       "Data": "2026-12-31",
@@ -201,7 +201,7 @@
       "Vinto (€)": 0.0,
       "Potenziale (€)": 372.13,
       "Stato": "⏳ In corso",
-      "Dettagli": "I1^Cagliari^Genoa^Under 2.5^02/01 12:30~E0^Brighton^Man United^Segno 1^02/01 13:30~I1^Fiorentina^Lazio^Over 2.5^~E0^Arsenal^Ipswich^Segno 1^02/01 16:00~E0^Nott'm Forest^Fulham^Under 2.5^~I1^Roma^Frosinone^Over 2.5^~SP1^Espanol^Barcelona^Segno 2^~F1^Troyes^Rennes^Over 2.5^~I1^Inter^Sassuolo^Over 2.5^~I1^Como^Lecce^NoGol (NG)^~SP1^Real Madrid^Getafe^NoGol (NG)^~F1^Paris FC^Le Havre^Segno 1^"
+      "Dettagli": "I1^Cagliari^Genoa^Under 2.5^02/01 12:30~E0^Brighton^Man United^Segno 1^02/01 13:30~I1^Fiorentina^Lazio^Over 2.5^~E0^Arsenal^Ipswich^Segno 1^02/01 16:00~E0^Nott'm Forest^Fulham^Under 2.5^~I1^Roma^Frosinone^Over 2.5^~SP1^Espanol^Barcelona^Segno 2^~F1^Troyes^Rennes^Over 2.5^~I1^Inter^Sassuolo^Over 2.5^~I1^Como^Lecce^NoGol (NG)^03/01 15:00~SP1^Real Madrid^Getafe^NoGol (NG)^~F1^Paris FC^Le Havre^Segno 1^"
     },
     {
       "Data": "2026-12-31",
