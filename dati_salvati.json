@@ -194,12 +194,12 @@
     },
     {
       "Data": "2026-12-31",
-      "Descrizione": "[Schedina Manuale] Multipla (4) Q.6.80 Q.6.80: Bristol City-West Ham (Segno 2), Swansea-Charlton (Segno 1), Wigan-Bradford (Under 2.5), Leeds-Everton (Segno 1)",
+      "Descrizione": "[Schedina Manuale] Multipla (4) Q.6.80 Q.6.80 Q.6.80: Bristol City-West Ham (Segno 2), Swansea-Charlton (Segno 1), Wigan-Bradford (Under 2.5), Leeds-Everton (Segno 1)",
       "Speso (€)": 5.0,
-      "Vinto (€)": 34.0,
+      "Vinto (€)": 34.47,
       "Potenziale (€)": 34.0,
       "Stato": "✅ VINTA",
-      "Dettagli": "E1^Bristol City^West Ham^Segno 2^~E1^Swansea^Charlton^Segno 1^01/01 16:00~E2^Wigan^Bradford^Under 2.5^01/01 16:00~E0^Leeds^Everton^Segno 1^01/01 21:00"
+      "Dettagli": "E1^Bristol City^West Ham^Segno 2^~E1^Swansea^Charlton^Segno 1^~E2^Wigan^Bradford^Under 2.5^~E0^Leeds^Everton^Segno 1^01/01 21:00"
     },
     {
       "Data": "2026-12-31",
