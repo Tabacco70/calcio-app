@@ -70,6 +70,7 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
                 if hg is not None and ag is not None:
                     return _valuta_gol(hg, ag, esito)
     return "IN_CORSO", ""
+
 def _riapri_schedine_con_partita(chiave_m):
     for r in st.session_state.registro_spese:
         dett = str(r.get("Dettagli", "")).strip()
@@ -122,12 +123,125 @@ def controlla_tutte_le_giocate():
             aggiornate += 1
     salva_tutto_su_url()
     return aggiornate
+def _parse_dt_partita(ora_str, anno_rif):
+    if not ora_str or "/" not in ora_str: return None
+    try:
+        dt = datetime.strptime(f"{ora_str.strip()}/{anno_rif}", "%d/%m %H:%M/%Y")
+        return dt
+    except:
+        return None
 
+def _render_singola_schedina(idx, r, codice_to_camp):
+    stato_r = r.get("Stato", "⏳ In corso")
+    speso_r = float(r.get("Speso (€)", 0.0))
+    pot_r = float(r.get("Potenziale (€)", 0.0))
+    vinto_r = float(r.get("Vinto (€)", 0.0))
+    molt_attuale = round(pot_r / speso_r, 2) if speso_r > 0 and pot_r > 0 else 1.01
+    origine = r['Descrizione'].split(':')[0]
+
+    st.markdown(f"**{stato_r}** — 📅 Giocata il `{r['Data']}`")
+    st.caption(f"Provenienza: {origine}")
+    st.markdown(f"💶 Speso: **{speso_r:.2f} €** | ✖️ Molt.: **{molt_attuale:.2f}** | 🎯 Vincita Pot.: **{pot_r:.2f} €**")
+
+    dett = str(r.get("Dettagli", "")).strip()
+    eventi_parsed = []
+    if dett:
+        for ev in dett.split("~"):
+            parti = ev.split("^")
+            if len(parti) >= 4:
+                dt_ev = parti[4] if len(parti) >= 5 else ""
+                eventi_parsed.append({"code": parti[0], "casa": parti[1], "trasf": parti[2], "esito": parti[3], "ora": dt_ev})
+                st_s, ris_s = verifica_esito_singolo(parti[0], parti[1], parti[2], parti[3], r["Data"])
+                if st_s == "VINTA": badge_ev = f" — ✅ **({ris_s})**"
+                elif st_s == "PERSA": badge_ev = f" — ❌ **({ris_s})**"
+                else: badge_ev = " — ⏳"
+                if dt_ev:
+                    st.markdown(f"• 🕒 `{dt_ev}` | **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`{badge_ev}")
+                else:
+                    st.markdown(f"• **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`{badge_ev}")
+    else:
+        st.write(r["Descrizione"])
+
+    if vinto_r > 0:
+        st.success(f"💰 Incassato: **{vinto_r:.2f} €**")
+
+    b_v, b_p, b_c = st.columns(3)
+    if b_v.button("✅ Vinta", key=f"win_{idx}"):
+        st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
+        st.session_state.registro_spese[idx]["Vinto (€)"] = float(pot_r)
+        salva_tutto_su_url()
+        st.rerun()
+    if b_p.button("❌ Persa", key=f"loss_{idx}"):
+        st.session_state.registro_spese[idx]["Stato"] = "❌ PERSA"
+        st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
+        salva_tutto_su_url()
+        st.rerun()
+    if b_c.button("⏳ In Corso", key=f"open_{idx}"):
+        st.session_state.registro_spese[idx]["Stato"] = "⏳ In corso"
+        st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
+        salva_tutto_su_url()
+        st.rerun()
+
+    with st.expander("✏️ Modifica Importo, Squadre o Elimina"):
+        m_c1, m_c2, m_c3 = st.columns(3)
+        nuovo_speso = m_c1.number_input("Importo Speso (€)", min_value=0.0, value=speso_r, step=0.5, key=f"sp_{idx}")
+        nuovo_molt = m_c2.number_input("Moltiplicatore", min_value=1.00, value=max(1.00, molt_attuale), step=0.05, format="%.2f", key=f"ml_{idx}")
+        nuovo_vinto = m_c3.number_input("Vinto Incassato (€)", min_value=0.0, value=vinto_r, step=1.0, key=f"vn_{idx}")
+
+        nuovi_eventi = []
+        if eventi_parsed:
+            st.markdown("**Modifica Squadre / Esito (svuota il nome per rimuovere la partita):**")
+            for i_ev, ev_d in enumerate(eventi_parsed):
+                st.caption(f"Partita #{i_ev+1} ({codice_to_camp.get(ev_d['code'], ev_d['code'])})")
+                ec1, ec2, ec3 = st.columns(3)
+                n_casa = ec1.text_input("Casa", value=ev_d["casa"], key=f"c_{idx}_{i_ev}")
+                n_trasf = ec2.text_input("Ospite", value=ev_d["trasf"], key=f"t_{idx}_{i_ev}")
+                opz_es = ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)")
+                idx_es = opz_es.index(ev_d["esito"]) if ev_d["esito"] in opz_es else 0
+                n_esito = ec3.selectbox("Esito", opz_es, index=idx_es, key=f"e_{idx}_{i_ev}")
+                nuovi_eventi.append({"code": ev_d["code"], "casa": n_casa.strip(), "trasf": n_trasf.strip(), "esito": n_esito, "ora": ev_d["ora"]})
+
+        c_act1, c_act2 = st.columns(2)
+        if c_act1.button("💾 Salva Modifiche", type="primary", key=f"save_all_{idx}"):
+            if not str(r.get("Descrizione", "")).startswith("[Sistema"):
+                for old_ev in eventi_parsed:
+                    kc_old, kt_old = chiave_giocata(old_ev["casa"], old_ev["esito"]), chiave_giocata(old_ev["trasf"], old_ev["esito"])
+                    if st.session_state.storico_squadre.get(kc_old, 0) > 0: st.session_state.storico_squadre[kc_old] -= 1
+                    if st.session_state.storico_squadre.get(kt_old, 0) > 0: st.session_state.storico_squadre[kt_old] -= 1
+
+            dett_agg, nomi_agg = [], []
+            for new_ev in nuovi_eventi:
+                if new_ev["casa"] and new_ev["trasf"]:
+                    if not str(r.get("Descrizione", "")).startswith("[Sistema"):
+                        kc_new, kt_new = chiave_giocata(new_ev["casa"], new_ev["esito"]), chiave_giocata(new_ev["trasf"], new_ev["esito"])
+                        st.session_state.storico_squadre[kc_new] = st.session_state.storico_squadre.get(kc_new, 0) + 1
+                        st.session_state.storico_squadre[kt_new] = st.session_state.storico_squadre.get(kt_new, 0) + 1
+                    dett_agg.append(f"{new_ev['code']}^{new_ev['casa']}^{new_ev['trasf']}^{new_ev['esito']}^{new_ev['ora']}")
+                    nomi_agg.append(f"{new_ev['casa']}-{new_ev['trasf']} ({new_ev['esito']})")
+
+            nuovo_pot = round(nuovo_speso * nuovo_molt, 2)
+            st.session_state.registro_spese[idx]["Speso (€)"] = float(nuovo_speso)
+            st.session_state.registro_spese[idx]["Potenziale (€)"] = float(nuovo_pot)
+            st.session_state.registro_spese[idx]["Vinto (€)"] = float(nuovo_vinto)
+            if nuovo_vinto > 0:
+                st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
+            if dett_agg:
+                st.session_state.registro_spese[idx]["Dettagli"] = "~".join(dett_agg)
+                st.session_state.registro_spese[idx]["Descrizione"] = f"{origine} Q.{nuovo_molt:.2f}: {', '.join(nomi_agg)}"
+
+            salva_tutto_su_url()
+            st.success("Schedina aggiornata!")
+            st.rerun()
+
+        if c_act2.button("🗑️ Elimina Definitivamente", key=f"d_{idx}"):
+            st.session_state.registro_spese.pop(idx)
+            salva_tutto_su_url()
+            st.rerun()
 def mostra_tab4():
     if "risultati_manuali_match" not in st.session_state or not isinstance(st.session_state.risultati_manuali_match, dict):
         st.session_state["risultati_manuali_match"] = {}
 
-    st.subheader("💶 Registro Spese & Verifica Risultati")
+    st.subheader("💶 Registro Spese, Live & Verifica Risultati")
     if st.button("🔄 Verifica Risultati Concluse (CSV + API)", type="primary"):
         with st.spinner("Controllo risultati ufficiali su campionati, coppe e API..."):
             n_agg = controlla_tutte_le_giocate()
@@ -135,60 +249,76 @@ def mostra_tab4():
                 st.success(f"Aggiornate {n_agg} giocate!")
                 st.rerun()
             else:
-                st.info("Nessuna schedina intera ancora conclusa (usa il pannello qui sotto per inserire o modificare i risultati).")
+                st.info("Nessuna nuova schedina conclusa automaticamente.")
 
-    partite_attive = {}
+    # 1. SEZIONE LIVE E PROSSIME PARTITE IN ORDINE CRONOLOGICO
+    ora_now = datetime.now(timezone.utc) + timedelta(hours=1)
+    ora_now_naive = ora_now.replace(tzinfo=None)
+    partite_crono = {}
+    tutte_le_partite_reg = {}
+
     for r in st.session_state.registro_spese:
-        if r.get("Stato") in ("✅ VINTA", "❌ PERSA"): continue
         dett = str(r.get("Dettagli", "")).strip()
         for ev in dett.split("~"):
             parti = ev.split("^")
             if len(parti) >= 4:
                 km = _chiave_match(parti[1], parti[2])
+                tutte_le_partite_reg[f"{parti[1]} vs {parti[2]}"] = (parti[1], parti[2])
+                dt_ev = parti[4] if len(parti) >= 5 else ""
                 if km not in st.session_state["risultati_manuali_match"]:
-                    partite_attive[f"{parti[1]} vs {parti[2]}"] = (parti[1], parti[2])
+                    dt_obj = _parse_dt_partita(dt_ev, ora_now_naive.year)
+                    if km not in partite_crono:
+                        partite_crono[km] = {"casa": parti[1], "trasf": parti[2], "ora": dt_ev, "dt": dt_obj, "esiti": set()}
+                    partite_crono[km]["esiti"].add(parti[3])
 
-    with st.expander(f"⚽ Inserisci o Modifica Risultato Partita ({len(partite_attive)} in attesa)", expanded=True):
-        if partite_attive:
-            scelta_m = st.selectbox("Scegli la partita conclusa:", sorted(partite_attive.keys()), key="sel_match_man_res")
-            g_c1, g_c2 = st.columns(2)
-            gol_c = g_c1.number_input("Gol Casa:", min_value=0, max_value=20, value=1, step=1, key="gol_c_man")
-            gol_t = g_c2.number_input("Gol Ospite:", min_value=0, max_value=20, value=0, step=1, key="gol_t_man")
-            if st.button("💾 Applica Risultato a Tutte le Schedine", type="primary", key="btn_applica_ris"):
-                c_sel, t_sel = partite_attive[scelta_m]
-                st.session_state["risultati_manuali_match"][_chiave_match(c_sel, t_sel)] = [int(gol_c), int(gol_t)]
-                controlla_tutte_le_giocate()
-                st.success(f"Salvato {c_sel} {int(gol_c)}-{int(gol_t)} {t_sel}!")
-                st.rerun()
+    with st.expander(f"🕒 Partite Live & Prossime in Ordine Cronologico ({len(partite_crono)})", expanded=True):
+        if partite_crono:
+            lista_c = sorted(partite_crono.values(), key=lambda x: x["dt"] if x["dt"] else datetime(2099, 12, 31))
+            for pm in lista_c:
+                stato_live = "⏳ In programma"
+                if pm["dt"]:
+                    diff_min = (ora_now_naive - pm["dt"]).total_seconds() / 60.0
+                    if 0 <= diff_min <= 125:
+                        stato_live = "🔴 **IN CORSO ORA**"
+                    elif diff_min > 125:
+                        stato_live = "🏁 **Terminata (attesa risultato)**"
+                ora_badge = f"`{pm['ora']}`" if pm["ora"] else "`Orario N/D`"
+                esiti_str = ", ".join(sorted(pm["esiti"]))
+                st.markdown(f"• {stato_live} | 🕒 {ora_badge} — **{pm['casa']} vs {pm['trasf']}** *(Giocato: `{esiti_str}`)*")
         else:
-            st.caption("Nessuna nuova partita in attesa.")
+            st.caption("Nessuna partita in attesa in calendario.")
 
-        ris_salv = st.session_state["risultati_manuali_match"]
-        if ris_salv:
-            st.markdown("---")
-            st.markdown("**✏️ Modifica o Elimina Risultati Già Inseriti:**")
-            mappa_edit = {f"{k.split('|')[0].title()} vs {k.split('|')[1].title()} ({v[0]}-{v[1]})": k for k, v in sorted(ris_salv.items())}
-            sel_edit_lbl = st.selectbox("Seleziona risultato da correggere:", list(mappa_edit.keys()), key="sel_edit_ris_man")
-            km_edit = mappa_edit[sel_edit_lbl]
-            val_attuali = ris_salv[km_edit]
+    # 2. PANNELLO INSERISCI O MODIFICA RISULTATO (FUNZIONA SEMPRE SU TUTTE LE PARTITE)
+    with st.expander("⚽ Inserisci o Cambia Risultato Partita (aggiorna tutte le schedine)", expanded=False):
+        if tutte_le_partite_reg:
+            opz_all = sorted(tutte_le_partite_reg.keys())
+            scelta_m = st.selectbox("Seleziona partita da inserire o correggere:", opz_all, key="sel_match_all_res")
+            c_sel, t_sel = tutte_le_partite_reg[scelta_m]
+            km_sel = _chiave_match(c_sel, t_sel)
+            ris_attuale = st.session_state["risultati_manuali_match"].get(km_sel, [1, 0])
 
-            ec1, ec2 = st.columns(2)
-            nuovo_gc = ec1.number_input("Nuovi Gol Casa:", min_value=0, max_value=20, value=int(val_attuali[0]), step=1, key=f"ed_gc_{km_edit}")
-            nuovo_gt = ec2.number_input("Nuovi Gol Ospite:", min_value=0, max_value=20, value=int(val_attuali[1]), step=1, key=f"ed_gt_{km_edit}")
+            g_c1, g_c2 = st.columns(2)
+            gol_c = g_c1.number_input("Gol Casa:", min_value=0, max_value=20, value=int(ris_attuale[0]), step=1, key=f"gc_all_{km_sel}")
+            gol_t = g_c2.number_input("Gol Ospite:", min_value=0, max_value=20, value=int(ris_attuale[1]), step=1, key=f"gt_all_{km_sel}")
 
-            eb1, eb2 = st.columns(2)
-            if eb1.button("🔄 Aggiorna Risultato", key="btn_upd_ris_man"):
-                st.session_state["risultati_manuali_match"][km_edit] = [int(nuovo_gc), int(nuovo_gt)]
-                _riapri_schedine_con_partita(km_edit)
+            b_res1, b_res2 = st.columns(2)
+            if b_res1.button("💾 Salva / Aggiorna Risultato", type="primary", key="btn_save_all_res"):
+                st.session_state["risultati_manuali_match"][km_sel] = [int(gol_c), int(gol_t)]
+                _riapri_schedine_con_partita(km_sel)
                 controlla_tutte_le_giocate()
-                st.success("Risultato corretto e schedine ricalcolate!")
+                st.success(f"Salvato {c_sel} {int(gol_c)}-{int(gol_t)} {t_sel} e ricalcolate tutte le schedine!")
                 st.rerun()
-            if eb2.button("🗑️ Elimina Risultato", key="btn_del_ris_man"):
-                del st.session_state["risultati_manuali_match"][km_edit]
-                _riapri_schedine_con_partita(km_edit)
-                controlla_tutte_le_giocate()
-                st.success("Risultato eliminato e schedine riportate in corso!")
-                st.rerun()
+
+            if km_sel in st.session_state["risultati_manuali_match"]:
+                if b_res2.button("🗑️ Cancella Risultato Salvato", key="btn_del_all_res"):
+                    del st.session_state["risultati_manuali_match"][km_sel]
+                    _riapri_schedine_con_partita(km_sel)
+                    controlla_tutte_le_giocate()
+                    st.success("Risultato rimosso e schedine riaperte!")
+                    st.rerun()
+        else:
+            st.caption("Nessuna partita presente nel registro.")
+
     st.markdown("---")
     f_col1, f_col2 = st.columns(2)
     tipo_filtro = f_col1.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
@@ -229,117 +359,55 @@ def mostra_tab4():
                 st.caption("Confronto Speso vs Incassato per Giorno (€)")
                 st.bar_chart(df_giornaliero[["Speso (€)", "Vinto (€)"]], height=220)
 
-        st.markdown(f"### 📋 Le tue Schedine ({len(df_da_mostrare)})")
+        st.markdown("### 📋 Le tue Schedine e Sistemi Raggruppati")
         codice_to_camp = {v["code"]: k for k, v in CAMPIONATI.items()}
 
-        for idx, r in df_da_mostrare.iloc[::-1].iterrows():
-            with st.container(border=True):
-                stato_r = r.get("Stato", "⏳ In corso")
-                speso_r = float(r.get("Speso (€)", 0.0))
-                pot_r = float(r.get("Potenziale (€)", 0.0))
-                vinto_r = float(r.get("Vinto (€)", 0.0))
-                molt_attuale = round(pot_r / speso_r, 2) if speso_r > 0 and pot_r > 0 else 1.01
-                origine = r['Descrizione'].split(':')[0]
+        # RAGGRUPPA LE COLONNE APPARTENENTI ALLO STESSO SISTEMA
+        blocchi_vis = []
+        gruppo_sys = []
+        for idx, r in df_da_mostrare.iterrows():
+            desc_r = str(r.get("Descrizione", ""))
+            if desc_r.startswith("[Sistema"):
+                if "Col.1]" in desc_r and gruppo_sys:
+                    blocchi_vis.append(("SISTEMA", gruppo_sys))
+                    gruppo_sys = []
+                gruppo_sys.append((idx, r))
+            else:
+                if gruppo_sys:
+                    blocchi_vis.append(("SISTEMA", gruppo_sys))
+                    gruppo_sys = []
+                blocchi_vis.append(("SINGOLA", [(idx, r)]))
+        if gruppo_sys:
+            blocchi_vis.append(("SISTEMA", gruppo_sys))
 
-                st.markdown(f"**{stato_r}** — 📅 Giocata il `{r['Data']}`")
-                st.caption(f"Provenienza: {origine}")
-                st.markdown(f"💶 Speso: **{speso_r:.2f} €** | ✖️ Molt.: **{molt_attuale:.2f}** | 🎯 Vincita Pot.: **{pot_r:.2f} €**")
+        for tipo_b, items in reversed(blocchi_vis):
+            if tipo_b == "SINGOLA":
+                idx, r = items[0]
+                with st.container(border=True):
+                    _render_singola_schedina(idx, r, codice_to_camp)
+            else:
+                # SCHEDA UNICA RAGGRUPPATA PER L'INTERO SISTEMA
+                speso_sys = sum(float(x[1].get("Speso (€)", 0.0)) for x in items)
+                vinto_sys = sum(float(x[1].get("Vinto (€)", 0.0)) for x in items)
+                pot_sys = sum(float(x[1].get("Potenziale (€)", 0.0)) for x in items)
+                n_vinte = sum(1 for x in items if x[1].get("Stato") == "✅ VINTA")
+                n_perse = sum(1 for x in items if x[1].get("Stato") == "❌ PERSA")
+                n_corso = sum(1 for x in items if x[1].get("Stato") == "⏳ In corso")
+                data_sys = items[0][1]["Data"]
+                titolo_sys = items[0][1]["Pagina"]
 
-                dett = str(r.get("Dettagli", "")).strip()
-                eventi_parsed = []
-                if dett:
-                    for ev in dett.split("~"):
-                        parti = ev.split("^")
-                        if len(parti) >= 4:
-                            dt_ev = parti[4] if len(parti) >= 5 else ""
-                            eventi_parsed.append({"code": parti[0], "casa": parti[1], "trasf": parti[2], "esito": parti[3], "ora": dt_ev})
-                            badge_ev = ""
-                            if stato_r == "⏳ In corso":
-                                st_s, ris_s = verifica_esito_singolo(parti[0], parti[1], parti[2], parti[3], r["Data"])
-                                if st_s == "VINTA": badge_ev = f" — ✅ **({ris_s})**"
-                                elif st_s == "PERSA": badge_ev = f" — ❌ **({ris_s})**"
-                                else: badge_ev = " — ⏳"
-                            if dt_ev:
-                                st.markdown(f"• 🕒 `{dt_ev}` | **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`{badge_ev}")
-                            else:
-                                st.markdown(f"• **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`{badge_ev}")
-                else:
-                    st.write(r["Descrizione"])
+                if n_corso > 0: stato_grp = f"⏳ In corso ({n_vinte} vinte, {n_perse} perse, {n_corso} in attesa)"
+                elif n_vinte > 0: stato_grp = f"✅ SISTEMA CHIUSO IN ATTIVO ({n_vinte}/{len(items)} colonne vinte)"
+                else: stato_grp = f"❌ SISTEMA PERSO (0/{len(items)} colonne)"
 
-                if vinto_r > 0:
-                    st.success(f"💰 Incassato: **{vinto_r:.2f} €**")
+                with st.container(border=True):
+                    st.markdown(f"### 🎯 {titolo_sys} ({len(items)} Colonne) — 📅 `{data_sys}`")
+                    st.markdown(f"**Stato:** {stato_grp}")
+                    st.markdown(f"💶 Speso Totale: **{speso_sys:.2f} €** | 💰 Incassato: **{vinto_sys:.2f} €** | 🎯 Vincita Max: **{pot_sys:.2f} €**")
 
-                b_v, b_p, b_c = st.columns(3)
-                if b_v.button("✅ Segna Vinta", key=f"win_{idx}"):
-                    st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
-                    st.session_state.registro_spese[idx]["Vinto (€)"] = float(pot_r)
-                    salva_tutto_su_url()
-                    st.rerun()
-                if b_p.button("❌ Segna Persa", key=f"loss_{idx}"):
-                    st.session_state.registro_spese[idx]["Stato"] = "❌ PERSA"
-                    st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
-                    salva_tutto_su_url()
-                    st.rerun()
-                if b_c.button("⏳ In Corso", key=f"open_{idx}"):
-                    st.session_state.registro_spese[idx]["Stato"] = "⏳ In corso"
-                    st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
-                    salva_tutto_su_url()
-                    st.rerun()
-
-                with st.expander("✏️ Modifica Importo, Squadre o Elimina"):
-                    m_c1, m_c2, m_c3 = st.columns(3)
-                    nuovo_speso = m_c1.number_input("Importo Speso (€)", min_value=0.0, value=speso_r, step=0.5, key=f"sp_{idx}")
-                    nuovo_molt = m_c2.number_input("Moltiplicatore", min_value=1.00, value=max(1.00, molt_attuale), step=0.05, format="%.2f", key=f"ml_{idx}")
-                    nuovo_vinto = m_c3.number_input("Vinto Incassato (€)", min_value=0.0, value=vinto_r, step=1.0, key=f"vn_{idx}")
-
-                    nuovi_eventi = []
-                    if eventi_parsed:
-                        st.markdown("**Modifica Squadre / Esito (svuota il nome per rimuovere la partita):**")
-                        for i_ev, ev_d in enumerate(eventi_parsed):
-                            st.caption(f"Partita #{i_ev+1} ({codice_to_camp.get(ev_d['code'], ev_d['code'])})")
-                            ec1, ec2, ec3 = st.columns(3)
-                            n_casa = ec1.text_input("Casa", value=ev_d["casa"], key=f"c_{idx}_{i_ev}")
-                            n_trasf = ec2.text_input("Ospite", value=ev_d["trasf"], key=f"t_{idx}_{i_ev}")
-                            opz_es = ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)")
-                            idx_es = opz_es.index(ev_d["esito"]) if ev_d["esito"] in opz_es else 0
-                            n_esito = ec3.selectbox("Esito", opz_es, index=idx_es, key=f"e_{idx}_{i_ev}")
-                            nuovi_eventi.append({"code": ev_d["code"], "casa": n_casa.strip(), "trasf": n_trasf.strip(), "esito": n_esito, "ora": ev_d["ora"]})
-
-                    c_act1, c_act2 = st.columns(2)
-                    if c_act1.button("💾 Salva Modifiche", type="primary", key=f"save_all_{idx}"):
-                        if not str(r.get("Descrizione", "")).startswith("[Sistema"):
-                            for old_ev in eventi_parsed:
-                                kc_old, kt_old = chiave_giocata(old_ev["casa"], old_ev["esito"]), chiave_giocata(old_ev["trasf"], old_ev["esito"])
-                                if st.session_state.storico_squadre.get(kc_old, 0) > 0: st.session_state.storico_squadre[kc_old] -= 1
-                                if st.session_state.storico_squadre.get(kt_old, 0) > 0: st.session_state.storico_squadre[kt_old] -= 1
-
-                        dett_agg, nomi_agg = [], []
-                        for new_ev in nuovi_eventi:
-                            if new_ev["casa"] and new_ev["trasf"]:
-                                if not str(r.get("Descrizione", "")).startswith("[Sistema"):
-                                    kc_new, kt_new = chiave_giocata(new_ev["casa"], new_ev["esito"]), chiave_giocata(new_ev["trasf"], new_ev["esito"])
-                                    st.session_state.storico_squadre[kc_new] = st.session_state.storico_squadre.get(kc_new, 0) + 1
-                                    st.session_state.storico_squadre[kt_new] = st.session_state.storico_squadre.get(kt_new, 0) + 1
-                                dett_agg.append(f"{new_ev['code']}^{new_ev['casa']}^{new_ev['trasf']}^{new_ev['esito']}^{new_ev['ora']}")
-                                nomi_agg.append(f"{new_ev['casa']}-{new_ev['trasf']} ({new_ev['esito']})")
-
-                        nuovo_pot = round(nuovo_speso * nuovo_molt, 2)
-                        st.session_state.registro_spese[idx]["Speso (€)"] = float(nuovo_speso)
-                        st.session_state.registro_spese[idx]["Potenziale (€)"] = float(nuovo_pot)
-                        st.session_state.registro_spese[idx]["Vinto (€)"] = float(nuovo_vinto)
-                        if nuovo_vinto > 0:
-                            st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
-                        if dett_agg:
-                            st.session_state.registro_spese[idx]["Dettagli"] = "~".join(dett_agg)
-                            st.session_state.registro_spese[idx]["Descrizione"] = f"{origine} Q.{nuovo_molt:.2f}: {', '.join(nomi_agg)}"
-
-                        salva_tutto_su_url()
-                        st.success("Schedina aggiornata!")
-                        st.rerun()
-
-                    if c_act2.button("🗑️ Elimina Definitivamente", key=f"d_{idx}"):
-                        st.session_state.registro_spese.pop(idx)
-                        salva_tutto_su_url()
-                        st.rerun()
+                    with st.expander(f"📂 Vedi / Gestisci le {len(items)} Colonne del Sistema", expanded=False):
+                        for idx_c, r_c in items:
+                            st.markdown("---")
+                            _render_singola_schedina(idx_c, r_c, codice_to_camp)
     else:
         st.info("Nessuna giocata salvata finora.")
