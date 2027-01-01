@@ -35,7 +35,13 @@ c_top1, c_top2, c_top3, c_top4 = st.columns(4)
 c_top1.metric("💰 Budget Attuale", f"{budget_attuale:.2f} €", f"{tot_vinto_c - tot_speso_c:+.2f} €")
 c_top2.metric("⏳ Schedine in Corso", f"{in_corso_cnt}")
 c_top3.metric("🔑 Chiave API Attiva", f"#{idx_k_vis} di {tot_k_vis}")
-c_top4.metric(f"{semaforo} Crediti API", rem_str)
+with c_top4:
+    st.metric(f"{semaforo} Crediti API", rem_str)
+    if st.button("🔄 Aggiorna Crediti", key="btn_refresh_crediti"):
+        nuovo_rem = verifica_crediti_gratuiti()
+        st.session_state.rem_api = nuovo_rem
+        salva_tutto_su_url()
+        st.rerun()
 
 tab_crea, tab_verifica, tab_mano, tab_bilancio = st.tabs([
     "🎯 Crea Giocata",
