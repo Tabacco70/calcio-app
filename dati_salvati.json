@@ -84,7 +84,17 @@
     "Stockport (Over 2.5)": 1,
     "Burton (Over 2.5)": 1,
     "Sunderland (Under 2.5)": 1,
-    "Hull (Under 2.5)": 1
+    "Hull (Under 2.5)": 1,
+    "Brighton (Segno 1)": 1,
+    "Man United (Segno 1)": 1,
+    "Bristol City (Segno 2)": 1,
+    "West Ham (Segno 2)": 1,
+    "Arsenal (Segno 1)": 1,
+    "Ipswich (Segno 1)": 1,
+    "Inter (Segno 1)": 1,
+    "Sassuolo (Segno 1)": 1,
+    "Wigan (Under 2.5)": 1,
+    "Bradford (Under 2.5)": 1
   },
   "risultati_manuali": {},
   "spese": [
@@ -162,10 +172,10 @@
     },
     {
       "Data": "2026-12-31",
-      "Descrizione": "[Multipla Auto] Q.6.58: Brighton-Man United (Segno 1), Bristol City-West Ham (Segno 2), Arsenal-Ipswich (Segno 1), Inter-Sassuolo (Segno 1), Wigan-Bradford (Under 2.5)",
+      "Descrizione": "[Multipla Auto] Q.6.58 Q.6.58: Brighton-Man United (Segno 1), Bristol City-West Ham (Segno 2), Arsenal-Ipswich (Segno 1), Inter-Sassuolo (Segno 1), Wigan-Bradford (Under 2.5)",
       "Speso (€)": 5.0,
       "Vinto (€)": 0.0,
-      "Potenziale (€)": 32.88,
+      "Potenziale (€)": 32.9,
       "Stato": "❌ PERSA",
       "Dettagli": "E0^Brighton^Man United^Segno 1^02/01 13:30~E1^Bristol City^West Ham^Segno 2^01/01 16:00~E0^Arsenal^Ipswich^Segno 1^02/01 16:00~I1^Inter^Sassuolo^Segno 1^03/01 12:30~E2^Wigan^Bradford^Under 2.5^01/01 16:00"
     },
