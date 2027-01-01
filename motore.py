@@ -109,6 +109,27 @@ def _leggi_github():
         pass
     return None, None
 
+def verifica_crediti_gratuiti():
+    chiavi = get_lista_chiavi_api()
+    idx_corrente = int(st.session_state.get("api_key_idx", 0))
+    if idx_corrente >= len(chiavi): idx_corrente = 0
+    for idx in range(idx_corrente, len(chiavi)):
+        try:
+            res = requests.get(URL_API, params={"apiKey": chiavi[idx]}, timeout=6)
+            rem = res.headers.get("x-requests-remaining", "")
+            if res.status_code == 200 and str(rem).isdigit():
+                if int(rem) <= 0 and (idx + 1) < len(chiavi):
+                    continue
+                if idx != idx_corrente:
+                    st.session_state["api_key_idx"] = idx
+                st.session_state["rem_api"] = str(rem)
+                return str(rem)
+            if res.status_code in (401, 429):
+                continue
+        except:
+            pass
+    return st.session_state.get("rem_api", "N/D")
+
 def carica_da_url():
     dati_gh, _ = _leggi_github()
     if dati_gh:
@@ -120,6 +141,8 @@ def carica_da_url():
             st.session_state["api_keys_list"] = dati_gh["api_keys"]
         if "api_key_idx" in dati_gh:
             st.session_state["api_key_idx"] = int(dati_gh["api_key_idx"])
+        if "rem_api" in dati_gh and str(dati_gh["rem_api"]).isdigit():
+            st.session_state["rem_api"] = str(dati_gh["rem_api"])
         if "risultati_manuali" in dati_gh and isinstance(dati_gh["risultati_manuali"], dict):
             st.session_state["risultati_manuali_match"] = dati_gh["risultati_manuali"]
         if "squadre" in dati_gh:
@@ -146,6 +169,7 @@ def salva_tutto_su_url():
     idx_api = int(st.session_state.get("api_key_idx", 0))
     b_val = float(st.session_state.get("budget_salvato", 100.0))
     m_val = int(st.session_state.get("max_g_salvato", 3))
+    rem_val = str(st.session_state.get("rem_api", "N/D"))
 
     spese_ser = []
     if st.session_state.registro_spese:
@@ -165,6 +189,7 @@ def salva_tutto_su_url():
             "max_g": m_val,
             "api_keys": chiavi_api,
             "api_key_idx": idx_api,
+            "rem_api": rem_val,
             "squadre": pulito,
             "risultati_manuali": ris_man,
             "spese": spese_ser
@@ -204,12 +229,13 @@ def scarica_quote(key):
         dati, rem, status = _scarica_quote_con_chiave(key, chiavi[idx])
         ultimo_msg = rem
         if status == 200:
+            if str(rem).isdigit():
+                st.session_state["rem_api"] = str(rem)
             if idx != idx_corrente:
                 st.session_state["api_key_idx"] = idx
-                salva_tutto_su_url()
             if str(rem).isdigit() and int(rem) <= 0 and (idx + 1) < len(chiavi):
                 st.session_state["api_key_idx"] = idx + 1
-                salva_tutto_su_url()
+            salva_tutto_su_url()
             return dati, rem
         if status in (401, 429):
             continue
