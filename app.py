@@ -3,7 +3,7 @@ import pandas as pd
 from collections import Counter
 from itertools import combinations
 from datetime import datetime, timezone, timedelta, date
-from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, carica_da_url, carica_spese_da_url, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate, get_lista_chiavi_api
+from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, carica_da_url, carica_spese_da_url, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate, get_lista_chiavi_api, verifica_crediti_gratuiti
 from sidebar import mostra_sidebar
 from tab1_sisal import mostra_tab1
 from tab2_multipla import mostra_tab2
@@ -16,7 +16,8 @@ st.set_page_config(page_title="Analisi Calcio & Value Bet", page_icon="⚽", lay
 if "storico_squadre" not in st.session_state: st.session_state.storico_squadre = carica_da_url()
 if "registro_spese" not in st.session_state: st.session_state.registro_spese = carica_spese_da_url()
 if "ultima_multipla" not in st.session_state: st.session_state.ultima_multipla = []
-if "rem_api" not in st.session_state: st.session_state.rem_api = "N/D"
+if "rem_api" not in st.session_state or not str(st.session_state.rem_api).isdigit():
+    st.session_state.rem_api = verifica_crediti_gratuiti()
 
 st.title("⚽ Analisi Calcio & Value Bet")
 budget, max_giocate_sq = mostra_sidebar()
@@ -26,7 +27,7 @@ tot_vinto_c = sum(float(r.get("Vinto (€)", 0.0)) for r in st.session_state.reg
 budget_attuale = round(budget - tot_speso_c + tot_vinto_c, 2)
 in_corso_cnt = sum(1 for r in st.session_state.registro_spese if r.get("Stato") == "⏳ In corso")
 rem_str = str(st.session_state.get("rem_api", "N/D"))
-semaforo = "🟢" if rem_str.isdigit() and int(rem_str) > 100 else ("🟡" if rem_str.isdigit() and int(rem_str) > 30 else "⚪")
+semaforo = "🟢" if rem_str.isdigit() and int(rem_str) > 100 else ("🟡" if rem_str.isdigit() and int(rem_str) > 30 else ("🔴" if rem_str.isdigit() else "⚪"))
 idx_k_vis = int(st.session_state.get("api_key_idx", 0)) + 1
 tot_k_vis = len(get_lista_chiavi_api())
 
@@ -58,7 +59,6 @@ with tab_mano:
 
 with tab_bilancio:
     mostra_tab4()
-
 with tab_crea:
     modo_crea = st.radio("Scegli il tipo di giocata:", ("🎯 Sistema a Correzione d'Errore (es. 3 su 4)", "🤖 Multipla Automatica"), horizontal=True, key="modo_tab_crea")
     st.markdown("---")
@@ -190,7 +190,6 @@ with tab_crea:
                     lista_vb.sort(key=lambda x: x["p_num"], reverse=True)
                     st.session_state["lista_vb_sys"] = lista_vb
                     st.session_state["rem_sys"] = rem_u
-
         if st.session_state.get("lista_vb_sys"):
             lista_v = st.session_state["lista_vb_sys"]
             st.success(f"Trovati {len(lista_v)} pronostici ordinati per Probabilità % | Crediti API: {st.session_state.get('rem_sys', 'N/D')}")
@@ -204,7 +203,6 @@ with tab_crea:
 
             n_sel = len(selezionate_lbl)
             if 3 <= n_sel <= 7:
-                # AVVISO ORARI RAVVICINATI
                 orari_scelti = [mappa_vb[lbl]["Data"] for lbl in selezionate_lbl if mappa_vb[lbl].get("Data")]
                 conteggio_orari = Counter(orari_scelti)
                 for orario_dup, qta_dup in conteggio_orari.items():
@@ -291,4 +289,3 @@ with tab_crea:
                     st.rerun()
             elif n_sel > 0:
                 st.info("Seleziona da 3 a 7 partite nel menu sopra per sviluppare il sistema.")
-
