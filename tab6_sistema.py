@@ -5,12 +5,16 @@ from datetime import datetime, timezone, timedelta, date
 from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate
 
 def mostra_tab6(max_giocate_sq):
-    max_g = int(max_giocate_sq) if isinstance(max_giocate_sq, (int, float)) else 3
+    max_g = 3
+    try:
+        max_g = int(max_giocate_sq)
+    except Exception:
+        max_g = 3
+
     dati_sys = {}
-    spese_attuali = st.session_state.get("registro_spese")
-    if isinstance(spese_attuali, list):
-        for r in spese_attuali:
-            if isinstance(r, dict) and str(r.get("Descrizione", "")).startswith("[Sistema") and r.get("Stato") != "❌ PERSA":
+    try:
+        for r in st.session_state.registro_spese:
+            if str(r.get("Descrizione", "")).startswith("[Sistema") and r.get("Stato") != "❌ PERSA":
                 dett = str(r.get("Dettagli", "")).strip()
                 for ev in dett.split("~"):
                     parti = ev.split("^")
@@ -18,6 +22,8 @@ def mostra_tab6(max_giocate_sq):
                         kc, kt = chiave_giocata(parti[1], parti[3]), chiave_giocata(parti[2], parti[3])
                         dati_sys[kc] = dati_sys.get(kc, 0) + 1
                         dati_sys[kt] = dati_sys.get(kt, 0) + 1
+    except Exception:
+        dati_sys = {}
 
     attivi_sys = {k: v for k, v in dati_sys.items() if v > 0}
     with st.expander(f"📋 Squadre & Esiti giocati nei SISTEMI ({len(attivi_sys)} voci)", expanded=False):
