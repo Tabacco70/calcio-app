@@ -1,135 +1,109 @@
 import streamlit as st
-import pandas as pd
-from datetime import date
-from motore import CAMPIONATI, carica_dati, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata, verifica_schedina_esistente
+from datetime import datetime, timezone, timedelta, date
+from motore import CAMPIONATI, norm, carica_dati, scarica_quote, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata, verifica_schedina_esistente
+
+def _trova_data_ora_partita(code_camp, casa, trasf):
+    key_odds = next((v["odds"] for v in CAMPIONATI.values() if v["code"] == code_camp), None)
+    if not key_odds:
+        return ""
+    dati_o, _ = scarica_quote(key_odds)
+    nc, nt = norm(casa), norm(trasf)
+    for ev in dati_o:
+        ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
+        if (nc in ha or ha in nc) and (nt in aa or aa in nt):
+            try:
+                dt_it = datetime.fromisoformat(ev.get('commence_time', '').replace("Z", "+00:00")) + timedelta(hours=1)
+                return dt_it.strftime("%d/%m %H:%M")
+            except:
+                pass
+    return ""
 
 def mostra_tab5(max_giocate_sq):
     mostra_riepilogo_giocate(max_giocate_sq)
-    st.subheader("✍️ Inserisci o Modifica una Schedina Manuale")
-    st.caption("Aggiungi le partite, modifica quote/squadre nella bozza o correggi il moltiplicatore finale prima di salvare.")
+    st.subheader("✍️ Inserisci Schedina Giocata Manualmente")
+    st.caption("Seleziona campionati e squadre per la verifica automatica dei risultati e il conteggio giocate.")
 
-    if "bozza_manuale" not in st.session_state:
-        st.session_state.bozza_manuale = list()
+    if "eventi_manuali" not in st.session_state:
+        st.session_state.eventi_manuali = list()
 
-    c_camp = st.selectbox("Campionato partita:", list(CAMPIONATI.keys()), key="man_camp")
-    code_m = CAMPIONATI[c_camp]["code"]
-    df_m = carica_dati(code_m)
+    with st.container(border=True):
+        st.markdown("**➕ Aggiungi una partita alla schedina**")
+        camp_sel = st.selectbox("Campionato:", list(CAMPIONATI.keys()), key="man_camp")
+        code_sel = CAMPIONATI[camp_sel]["code"]
+        df_c = carica_dati(code_sel)
+        squadre_disp = sorted(df_c['HomeTeam'].unique().tolist()) if not df_c.empty else list()
 
-    if not df_m.empty:
-        sq_m = sorted(df_m['HomeTeam'].unique())
-        col1, col2 = st.columns(2)
-        casa_m = col1.selectbox("Squadra Casa:", sq_m, index=0, key="man_casa")
-        trasf_m = col2.selectbox("Squadra Ospite:", sq_m, index=1 if len(sq_m) > 1 else 0, key="man_trasf")
-
-        col3, col4, col5 = st.columns(3)
-        esito_m = col3.selectbox("Pronostico giocato:", ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"), key="man_esito")
-        quota_m = col4.number_input("Quota:", min_value=1.01, value=1.75, step=0.05, key="man_quota")
-        ora_m = col5.text_input("Data/Ora (es. 04/01 15:00):", value="", key="man_ora")
-
-        kc = chiave_giocata(casa_m, esito_m)
-        kt = chiave_giocata(trasf_m, esito_m)
-        gc = st.session_state.storico_squadre.get(kc, 0)
-        gt = st.session_state.storico_squadre.get(kt, 0)
-        if gc >= max_giocate_sq or gt >= max_giocate_sq:
-            st.warning(f"⚠️ Limite raggiunto su `{esito_m}`: {casa_m} ({gc}/{max_giocate_sq}) | {trasf_m} ({gt}/{max_giocate_sq})")
+        c1, c2 = st.columns(2)
+        if squadre_disp:
+            sq_casa = c1.selectbox("Squadra Casa:", squadre_disp, index=0, key="man_c")
+            sq_trasf = c2.selectbox("Squadra Ospite:", squadre_disp, index=min(1, len(squadre_disp)-1), key="man_t")
         else:
-            st.caption(f"Conteggio su `{esito_m}`: {casa_m} ({gc}/{max_giocate_sq}) | {trasf_m} ({gt}/{max_giocate_sq})")
+            sq_casa = c1.text_input("Squadra Casa:", key="man_c_txt")
+            sq_trasf = c2.text_input("Squadra Ospite:", key="man_t_txt")
 
-        if st.button("➕ Aggiungi Partita alla Schedina", key="btn_add_man"):
-            if casa_m == trasf_m:
-                st.error("Seleziona due squadre diverse!")
-            else:
-                st.session_state.bozza_manuale.append({
-                    "Campionato": c_camp,
-                    "code": code_m,
-                    "casa": casa_m,
-                    "trasf": trasf_m,
-                    "Esito": esito_m,
-                    "Quota": float(quota_m),
-                    "DataOra": ora_m.strip()
+        c3, c4 = st.columns(2)
+        esito_sel = c3.selectbox("Esito giocato:", ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"), key="man_es")
+        quota_ev = c4.number_input("Quota evento:", min_value=1.01, value=1.80, step=0.05, format="%.2f", key="man_q")
+
+        if st.button("➕ Aggiungi Partita alla Lista", key="btn_add_man"):
+            if sq_casa and sq_trasf and sq_casa != sq_trasf:
+                ora_auto = _trova_data_ora_partita(code_sel, sq_casa, sq_trasf)
+                st.session_state.eventi_manuali.append({
+                    "code": code_sel,
+                    "camp": camp_sel.split(" - ")[1],
+                    "casa": sq_casa,
+                    "trasf": sq_trasf,
+                    "esito": esito_sel,
+                    "quota": float(quota_ev),
+                    "ora": ora_auto
                 })
                 st.rerun()
+            else:
+                st.warning("Seleziona due squadre diverse.")
 
-    if st.session_state.bozza_manuale:
+    if st.session_state.eventi_manuali:
+        st.markdown("### 📋 Partite nella Schedina Manuale")
+        q_tot_man = 1.0
+        for idx, ev in enumerate(st.session_state.eventi_manuali):
+            q_tot_man *= ev["quota"]
+            col_txt, col_del = st.columns([5, 1])
+            ora_txt = f"🕒 `{ev['ora']}` | " if ev.get("ora") else ""
+            col_txt.markdown(f"**{idx+1}.** {ora_txt}**{ev['casa']} vs {ev['trasf']}** ({ev['camp']}) ➡️ `{ev['esito']}` @ **{ev['quota']:.2f}**")
+            if col_del.button("❌", key=f"del_man_{idx}"):
+                st.session_state.eventi_manuali.pop(idx)
+                st.rerun()
+
         st.markdown("---")
-        st.markdown("**📋 Modifica Partite, Esiti o Quote nella Bozza (o elimina righe):**")
-        df_bozza = pd.DataFrame(st.session_state.bozza_manuale)
-        
-        edited_bozza = st.data_editor(
-            df_bozza[["Campionato", "casa", "trasf", "Esito", "Quota", "DataOra"]],
-            column_config={
-                "Campionato": st.column_config.SelectboxColumn("Campionato", options=list(CAMPIONATI.keys()), required=True),
-                "casa": st.column_config.TextColumn("Squadra Casa", required=True),
-                "trasf": st.column_config.TextColumn("Squadra Ospite", required=True),
-                "Esito": st.column_config.SelectboxColumn("Esito", options=("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"), required=True),
-                "Quota": st.column_config.NumberColumn("Quota", min_value=1.01, max_value=100.0, step=0.01, format="%.2f"),
-                "DataOra": st.column_config.TextColumn("Data/Ora")
-            },
-            num_rows="dynamic",
-            use_container_width=True,
-            key="editor_bozza_man"
-        )
+        m1, m2 = st.columns(2)
+        imp_man = m1.number_input("Importo giocato (€):", min_value=0.5, value=5.0, step=0.5, key="man_imp")
+        molt_man = m2.number_input("Moltiplicatore finale Sisal (incluso bonus):", min_value=1.01, value=round(q_tot_man, 2), step=0.05, format="%.2f", key="man_molt")
+        vinc_man = round(imp_man * molt_man, 2)
+        st.info(f"🎯 Vincita Potenziale: **{vinc_man:.2f} €** (Moltiplicatore: **{molt_man:.2f}**)")
 
-        if len(edited_bozza) > 0:
-            q_calc = 1.0
-            lista_check = list()
-            for _, row in edited_bozza.iterrows():
-                q_calc *= float(row["Quota"])
-                lista_check.append((str(row["casa"]), str(row["trasf"]), str(row["Esito"])))
+        dup_man, msg_dup_man = verifica_schedina_esistente([(e["casa"], e["trasf"], e["esito"]) for e in st.session_state.eventi_manuali])
+        if dup_man:
+            st.warning(f"⚠️ {msg_dup_man}")
 
-            esiste_m, msg_dup_m = verifica_schedina_esistente(lista_check)
-            if esiste_m:
-                st.error(f"🚫 Attenzione: {msg_dup_m}!")
+        if st.button("📌 Salva Schedina Manuale nel Registro", type="primary", disabled=dup_man, key="btn_save_man"):
+            dett_list, nomi_list = list(), list()
+            for e in st.session_state.eventi_manuali:
+                kc, kt = chiave_giocata(e["casa"], e["esito"]), chiave_giocata(e["trasf"], e["esito"])
+                st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
+                dett_list.append(f"{e['code']}^{e['casa']}^{e['trasf']}^{e['esito']}^{e.get('ora', '')}")
+                nomi_list.append(f"{e['casa']}-{e['trasf']} ({e['esito']})")
 
-            st.markdown("**💶 Imposta Importo e Moltiplicatore Finale (modificabile es. con Bonus):**")
-            b1, b2, b3 = st.columns(3)
-            imp_man = b1.number_input("Importo Giocato (€):", min_value=0.1, value=5.0, step=0.5, key="imp_man")
-            molt_finale = b2.number_input("Moltiplicatore / Quota Totale:", min_value=1.01, value=round(q_calc, 2), step=0.05, format="%.2f", key="molt_man")
-            vinc_pot = round(imp_man * molt_finale, 2)
-            b3.metric("Vincita Potenziale", f"{vinc_pot:.2f} €", f"Quota calc: {q_calc:.2f}")
-
-            col_conf, col_svuota = st.columns(2)
-            if col_conf.button("📌 Salva Schedina (Verifica Auto + Bilancio)", type="primary", key="salva_man"):
-                if esiste_m:
-                    st.warning("Hai già salvato questa identica schedina! Modifica almeno una partita o un esito prima di procedere.")
-                else:
-                    dett_list, nomi_list = list(), list()
-                    for _, row in edited_bozza.iterrows():
-                        camp_sel = row["Campionato"]
-                        cd_sel = CAMPIONATI.get(camp_sel, {"code": "I1"})["code"]
-                        c_sel = str(row["casa"]).strip()
-                        t_sel = str(row["trasf"]).strip()
-                        es_sel = str(row["Esito"]).strip()
-                        dt_sel = str(row["DataOra"]).strip()
-
-                        kc = chiave_giocata(c_sel, es_sel)
-                        kt = chiave_giocata(t_sel, es_sel)
-                        st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
-                        st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
-                        dett_list.append(f"{cd_sel}^{c_sel}^{t_sel}^{es_sel}^{dt_sel}")
-                        nomi_list.append(f"{c_sel}-{t_sel} ({es_sel})")
-
-                    tipo = "Singola" if len(edited_bozza) == 1 else f"Multipla ({len(edited_bozza)})"
-                    st.session_state.registro_spese.append({
-                        "Data": date.today(),
-                        "Pagina": "Schedina Manuale",
-                        "Descrizione": f"[Schedina Manuale] {tipo} Q.{molt_finale:.2f}: {', '.join(nomi_list)}",
-                        "Speso (€)": float(imp_man),
-                        "Vinto (€)": 0.0,
-                        "Potenziale (€)": float(vinc_pot),
-                        "Stato": "⏳ In corso",
-                        "Dettagli": "~".join(dett_list)
-                    })
-                    salva_tutto_su_url()
-                    st.session_state.bozza_manuale = list()
-                    st.success("Schedina salvata correttamente!")
-                    st.rerun()
-
-            if col_svuota.button("🗑️ Svuota Bozza", key="svuota_man"):
-                st.session_state.bozza_manuale = list()
-                st.rerun()
-        else:
-            if st.button("🗑️ Svuota Bozza", key="svuota_man_vuota"):
-                st.session_state.bozza_manuale = list()
-                st.rerun()
-# FINE FILE
+            st.session_state.registro_spese.append({
+                "Data": date.today(),
+                "Pagina": "Manuale",
+                "Descrizione": f"[Schedina Manuale] Multipla ({len(st.session_state.eventi_manuali)}) Q.{molt_man:.2f}: {', '.join(nomi_list)}",
+                "Speso (€)": float(imp_man),
+                "Vinto (€)": 0.0,
+                "Potenziale (€)": float(vinc_man),
+                "Stato": "⏳ In corso",
+                "Dettagli": "~".join(dett_list)
+            })
+            salva_tutto_su_url()
+            st.session_state.eventi_manuali = list()
+            st.success("Schedina manuale salvata!")
+            st.rerun()
