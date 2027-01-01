@@ -399,6 +399,34 @@ def mostra_tab4():
                 st.caption("Confronto Speso vs Incassato per Giorno (€)")
                 st.bar_chart(df_giornaliero[["Speso (€)", "Vinto (€)"]], height=220)
 
+            with st.expander("📊 Report Qualità Pronostici (Rendimento per Strategia)", expanded=False):
+                df_rep = df_filtrato.copy()
+                def _cat_strategia(desc):
+                    d = str(desc)
+                    if d.startswith("[Sistema"): return "🎯 Sistemi"
+                    if d.startswith("[Multipla"): return "🤖 Multiple Auto"
+                    if d.startswith("[Singola"): return "🔎 Singole"
+                    return "✍️ Manuali"
+                df_rep["Strategia"] = df_rep["Descrizione"].apply(_cat_strategia)
+                righe_rep = []
+                for strat, grp in df_rep.groupby("Strategia"):
+                    tot_g = len(grp)
+                    chiuse_g = grp[grp["Stato"].isin(["✅ VINTA", "❌ PERSA"])]
+                    vinte_g = len(grp[grp["Stato"] == "✅ VINTA"])
+                    win_rate = f"{(vinte_g / len(chiuse_g) * 100):.0f}%" if len(chiuse_g) > 0 else "N/D"
+                    sp_g = grp["Speso (€)"].sum()
+                    vn_g = grp["Vinto (€)"].sum()
+                    net_g = vn_g - sp_g
+                    righe_rep.append({
+                        "Strategia": strat,
+                        "Giocate": tot_g,
+                        "Vinte / Chiuse": f"{vinte_g}/{len(chiuse_g)}",
+                        "% Successo": win_rate,
+                        "Speso (€)": f"{sp_g:.2f}",
+                        "Netto (€)": f"{net_g:+.2f} €"
+                    })
+                st.dataframe(pd.DataFrame(righe_rep), hide_index=True, use_container_width=True)
+
         blocchi_vis = []
         gruppo_sys = []
         for idx, r in df_filtrato.iterrows():
