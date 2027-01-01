@@ -6,6 +6,10 @@
     "6449e0d34f1dd6f66c9265ed46e461be"
   ],
   "api_key_idx": 1,
+  "crediti_per_chiave": {
+    "461be": 0,
+    "3addd": 0
+  },
   "rem_api": "0",
   "squadre": {
     "Cagliari": 1,
