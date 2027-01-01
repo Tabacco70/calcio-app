@@ -251,7 +251,6 @@ def mostra_tab4():
             else:
                 st.info("Nessuna nuova schedina conclusa automaticamente.")
 
-    # 1. SEZIONE LIVE E PROSSIME PARTITE IN ORDINE CRONOLOGICO
     ora_now = datetime.now(timezone.utc) + timedelta(hours=1)
     ora_now_naive = ora_now.replace(tzinfo=None)
     partite_crono = {}
@@ -288,36 +287,51 @@ def mostra_tab4():
         else:
             st.caption("Nessuna partita in attesa in calendario.")
 
-    # 2. PANNELLO INSERISCI O MODIFICA RISULTATO (FUNZIONA SEMPRE SU TUTTE LE PARTITE)
-    with st.expander("⚽ Inserisci o Cambia Risultato Partita (aggiorna tutte le schedine)", expanded=False):
+    with st.expander("⚽ Inserisci, Modifica o Cancella Risultato Partita", expanded=True):
         if tutte_le_partite_reg:
             opz_all = sorted(tutte_le_partite_reg.keys())
-            scelta_m = st.selectbox("Seleziona partita da inserire o correggere:", opz_all, key="sel_match_all_res")
+            scelta_m = st.selectbox("1. Inserisci nuovo risultato:", opz_all, key="sel_match_all_res")
             c_sel, t_sel = tutte_le_partite_reg[scelta_m]
             km_sel = _chiave_match(c_sel, t_sel)
-            ris_attuale = st.session_state["risultati_manuali_match"].get(km_sel, [1, 0])
 
             g_c1, g_c2 = st.columns(2)
-            gol_c = g_c1.number_input("Gol Casa:", min_value=0, max_value=20, value=int(ris_attuale[0]), step=1, key=f"gc_all_{km_sel}")
-            gol_t = g_c2.number_input("Gol Ospite:", min_value=0, max_value=20, value=int(ris_attuale[1]), step=1, key=f"gt_all_{km_sel}")
+            gol_c = g_c1.number_input("Gol Casa:", min_value=0, max_value=20, value=1, step=1, key=f"gc_new_{km_sel}")
+            gol_t = g_c2.number_input("Gol Ospite:", min_value=0, max_value=20, value=0, step=1, key=f"gt_new_{km_sel}")
 
-            b_res1, b_res2 = st.columns(2)
-            if b_res1.button("💾 Salva / Aggiorna Risultato", type="primary", key="btn_save_all_res"):
+            if st.button("💾 Salva Risultato", type="primary", key="btn_save_all_res"):
                 st.session_state["risultati_manuali_match"][km_sel] = [int(gol_c), int(gol_t)]
                 _riapri_schedine_con_partita(km_sel)
                 controlla_tutte_le_giocate()
-                st.success(f"Salvato {c_sel} {int(gol_c)}-{int(gol_t)} {t_sel} e ricalcolate tutte le schedine!")
+                st.success(f"Salvato {c_sel} {int(gol_c)}-{int(gol_t)} {t_sel}!")
                 st.rerun()
 
-            if km_sel in st.session_state["risultati_manuali_match"]:
-                if b_res2.button("🗑️ Cancella Risultato Salvato", key="btn_del_all_res"):
-                    del st.session_state["risultati_manuali_match"][km_sel]
-                    _riapri_schedine_con_partita(km_sel)
-                    controlla_tutte_le_giocate()
-                    st.success("Risultato rimosso e schedine riaperte!")
-                    st.rerun()
-        else:
-            st.caption("Nessuna partita presente nel registro.")
+        ris_salvati = st.session_state.get("risultati_manuali_match") or {}
+        if ris_salvati:
+            st.markdown("---")
+            st.markdown("**2. Risultati Già Inseriti (Correggi o Cancella):**")
+            mappa_salv = {f"{k.split('|')[0].title()} vs {k.split('|')[1].title()} ({v[0]}-{v[1]})": k for k, v in sorted(ris_salvati.items())}
+            sel_salv_lbl = st.selectbox("Seleziona risultato salvato:", list(mappa_salv.keys()), key="sel_ris_salv_edit")
+            km_edit = mappa_salv[sel_salv_lbl]
+            v_att = ris_salvati[km_edit]
+
+            ec1, ec2 = st.columns(2)
+            ed_gc = ec1.number_input("Gol Casa:", min_value=0, max_value=20, value=int(v_att[0]), step=1, key=f"ed_gc_{km_edit}")
+            ed_gt = ec2.number_input("Gol Ospite:", min_value=0, max_value=20, value=int(v_att[1]), step=1, key=f"ed_gt_{km_edit}")
+
+            b_res1, b_res2 = st.columns(2)
+            if b_res1.button("🔄 Aggiorna Gol", key="btn_upd_salv_res"):
+                st.session_state["risultati_manuali_match"][km_edit] = [int(ed_gc), int(ed_gt)]
+                _riapri_schedine_con_partita(km_edit)
+                controlla_tutte_le_giocate()
+                st.success("Risultato aggiornato!")
+                st.rerun()
+
+            if b_res2.button("🗑️ Cancella Risultato", key="btn_del_salv_res"):
+                del st.session_state["risultati_manuali_match"][km_edit]
+                _riapri_schedine_con_partita(km_edit)
+                controlla_tutte_le_giocate()
+                st.success("Risultato cancellato e partita rimessa in attesa!")
+                st.rerun()
 
     st.markdown("---")
     f_col1, f_col2 = st.columns(2)
@@ -362,7 +376,6 @@ def mostra_tab4():
         st.markdown("### 📋 Le tue Schedine e Sistemi Raggruppati")
         codice_to_camp = {v["code"]: k for k, v in CAMPIONATI.items()}
 
-        # RAGGRUPPA LE COLONNE APPARTENENTI ALLO STESSO SISTEMA
         blocchi_vis = []
         gruppo_sys = []
         for idx, r in df_da_mostrare.iterrows():
@@ -386,7 +399,6 @@ def mostra_tab4():
                 with st.container(border=True):
                     _render_singola_schedina(idx, r, codice_to_camp)
             else:
-                # SCHEDA UNICA RAGGRUPPATA PER L'INTERO SISTEMA
                 speso_sys = sum(float(x[1].get("Speso (€)", 0.0)) for x in items)
                 vinto_sys = sum(float(x[1].get("Vinto (€)", 0.0)) for x in items)
                 pot_sys = sum(float(x[1].get("Potenziale (€)", 0.0)) for x in items)
@@ -405,9 +417,3 @@ def mostra_tab4():
                     st.markdown(f"**Stato:** {stato_grp}")
                     st.markdown(f"💶 Speso Totale: **{speso_sys:.2f} €** | 💰 Incassato: **{vinto_sys:.2f} €** | 🎯 Vincita Max: **{pot_sys:.2f} €**")
 
-                    with st.expander(f"📂 Vedi / Gestisci le {len(items)} Colonne del Sistema", expanded=False):
-                        for idx_c, r_c in items:
-                            st.markdown("---")
-                            _render_singola_schedina(idx_c, r_c, codice_to_camp)
-    else:
-        st.info("Nessuna giocata salvata finora.")
