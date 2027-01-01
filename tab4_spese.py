@@ -333,7 +333,6 @@ def mostra_tab4():
                 salva_tutto_su_url()
                 st.success(f"Risultato di {c_sel} vs {t_sel} cancellato e schedine riaperte!")
                 st.rerun()
-
     st.markdown("---")
     tipo_filtro = st.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
 
@@ -367,7 +366,6 @@ def mostra_tab4():
                 st.caption("Confronto Speso vs Incassato per Giorno (€)")
                 st.bar_chart(df_giornaliero[["Speso (€)", "Vinto (€)"]], height=220)
 
-        # RAGGRUPPA LE COLONNE APPARTENENTI ALLO STESSO SISTEMA
         blocchi_vis = []
         gruppo_sys = []
         for idx, r in df_filtrato.iterrows():
@@ -385,7 +383,6 @@ def mostra_tab4():
         if gruppo_sys:
             blocchi_vis.append(("SISTEMA", gruppo_sys))
 
-        # CLASSIFICA OGNI BLOCCO (LIVE ORA / IN ATTESA / CHIUSA)
         blocchi_classificati = []
         cnt_live, cnt_attesa, cnt_chiuse = 0, 0, 0
         for tipo_b, items in reversed(blocchi_vis):
@@ -437,4 +434,21 @@ def mostra_tab4():
                 titolo_sys = items[0][1]["Pagina"]
 
                 badge_live_sys = " 🔴 **LIVE ORA**" if cat == "LIVE" else ""
-                if n_corso > 0: stato_grp = f"⏳ In corso ({n_vinte} vinte, {n_perse} perse, {n_corso} in attesa){badge_live_sys}"
+                if n_corso > 0:
+                    stato_grp = f"⏳ In corso ({n_vinte} vinte, {n_perse} perse, {n_corso} in attesa){badge_live_sys}"
+                elif n_vinte > 0:
+                    stato_grp = f"✅ SISTEMA CHIUSO IN ATTIVO ({n_vinte}/{len(items)} colonne vinte)"
+                else:
+                    stato_grp = f"❌ SISTEMA PERSO (0/{len(items)} colonne)"
+
+                with st.container(border=True):
+                    st.markdown(f"### 🎯 {titolo_sys} ({len(items)} Colonne) — 📅 `{data_sys}`")
+                    st.markdown(f"**Stato:** {stato_grp}")
+                    st.markdown(f"💶 Speso Totale: **{speso_sys:.2f} €** | 💰 Incassato: **{vinto_sys:.2f} €** | 🎯 Vincita Max: **{pot_sys:.2f} €**")
+
+                    with st.expander(f"📂 Vedi / Gestisci le {len(items)} Colonne del Sistema", expanded=False):
+                        for idx_c, r_c in items:
+                            st.markdown("---")
+                            _render_singola_schedina(idx_c, r_c, codice_to_camp)
+    else:
+        st.info("Nessuna giocata salvata finora.")
