@@ -27,20 +27,36 @@ with tab2: mostra_tab2(budget, max_giocate_sq)
 with tab3: mostra_tab3(max_giocate_sq)
 with tab5: mostra_tab5(max_giocate_sq)
 with tab6: mostra_tab4()
-
 with tab4:
-    max_g_sys = 3
+    max_g_sys = max_giocate_sq if type(max_giocate_sq) is int else 3
     dati_sys = {}
     if st.session_state.registro_spese:
+        gruppi_sistemi = list()
+        gruppo_corrente = set()
         for r in st.session_state.registro_spese:
-            if str(r.get("Descrizione", "")).startswith("[Sistema") and r.get("Stato") != "❌ PERSA":
-                dett = str(r.get("Dettagli", "")).strip()
-                for ev in dett.split("~"):
-                    parti = ev.split("^")
-                    if len(parti) >= 4:
-                        kc, kt = chiave_giocata(parti[1], parti[3]), chiave_giocata(parti[2], parti[3])
-                        dati_sys[kc] = dati_sys.get(kc, 0) + 1
-                        dati_sys[kt] = dati_sys.get(kt, 0) + 1
+            desc_r = str(r.get("Descrizione", ""))
+            if desc_r.startswith("[Sistema"):
+                if "Col.1]" in desc_r and gruppo_corrente:
+                    gruppi_sistemi.append(gruppo_corrente)
+                    gruppo_corrente = set()
+                if r.get("Stato") != "❌ PERSA":
+                    dett = str(r.get("Dettagli", "")).strip()
+                    for ev in dett.split("~"):
+                        parti = ev.split("^")
+                        if len(parti) >= 4:
+                            gruppo_corrente.add((parti[1].strip(), parti[2].strip(), parti[3].strip()))
+            else:
+                if gruppo_corrente:
+                    gruppi_sistemi.append(gruppo_corrente)
+                    gruppo_corrente = set()
+        if gruppo_corrente:
+            gruppi_sistemi.append(gruppo_corrente)
+
+        for grp in gruppi_sistemi:
+            for c_s, t_s, e_s in grp:
+                kc, kt = chiave_giocata(c_s, e_s), chiave_giocata(t_s, e_s)
+                dati_sys[kc] = dati_sys.get(kc, 0) + 1
+                dati_sys[kt] = dati_sys.get(kt, 0) + 1
 
     attivi_sys = {k: v for k, v in dati_sys.items() if v > 0}
     with st.expander(f"📋 Squadre & Esiti giocati nei SISTEMI ({len(attivi_sys)} voci)", expanded=False):
@@ -112,7 +128,6 @@ with tab4:
             lista_vb.sort(key=lambda x: x["p_num"], reverse=True)
             st.session_state["lista_vb_sys"] = lista_vb
             st.session_state["rem_sys"] = rem_u
-
     if st.session_state.get("lista_vb_sys"):
         lista_v = st.session_state["lista_vb_sys"]
         st.success(f"Trovati {len(lista_v)} pronostici ordinati per Probabilità % | Crediti API: {st.session_state.get('rem_sys', 'N/D')}")
@@ -206,4 +221,3 @@ with tab4:
                 st.rerun()
         elif n_sel > 0:
             st.info("Seleziona da 3 a 7 partite nel menu sopra per sviluppare il sistema.")
-
