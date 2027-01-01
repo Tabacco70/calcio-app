@@ -7,15 +7,17 @@ from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, e
 def mostra_tab6(max_giocate_sq):
     max_g = int(max_giocate_sq) if isinstance(max_giocate_sq, (int, float)) else 3
     dati_sys = {}
-    for r in st.session_state.get("registro_spese", []):
-                if isinstance(r, dict) and str(r.get("Descrizione", "")).startswith("[Sistema") and r.get("Stato") != "❌ PERSA":
-            dett = str(r.get("Dettagli", "")).strip()
-            for ev in dett.split("~"):
-                parti = ev.split("^")
-                if len(parti) >= 4:
-                    kc, kt = chiave_giocata(parti[1], parti[3]), chiave_giocata(parti[2], parti[3])
-                    dati_sys[kc] = dati_sys.get(kc, 0) + 1
-                    dati_sys[kt] = dati_sys.get(kt, 0) + 1
+    spese_attuali = st.session_state.get("registro_spese")
+    if isinstance(spese_attuali, list):
+        for r in spese_attuali:
+            if isinstance(r, dict) and str(r.get("Descrizione", "")).startswith("[Sistema") and r.get("Stato") != "❌ PERSA":
+                dett = str(r.get("Dettagli", "")).strip()
+                for ev in dett.split("~"):
+                    parti = ev.split("^")
+                    if len(parti) >= 4:
+                        kc, kt = chiave_giocata(parti[1], parti[3]), chiave_giocata(parti[2], parti[3])
+                        dati_sys[kc] = dati_sys.get(kc, 0) + 1
+                        dati_sys[kt] = dati_sys.get(kt, 0) + 1
 
     attivi_sys = {k: v for k, v in dati_sys.items() if v > 0}
     with st.expander(f"📋 Squadre & Esiti giocati nei SISTEMI ({len(attivi_sys)} voci)", expanded=False):
