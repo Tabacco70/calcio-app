@@ -75,7 +75,6 @@
     "Newcastle [Over 2.5]": 2,
     "Brentford [Segno 1]": 1,
     "Crystal Palace [Segno 1]": 1,
-    "Birmingham (Over 2.5)": 1,
     "West Ham (Over 2.5)": 1,
     "Brighton (Over 2.5)": 1,
     "Man United (Over 2.5)": 1,
@@ -122,7 +121,8 @@
     "Swansea (Segno 1)": 1,
     "Charlton (Segno 1)": 1,
     "Leeds (Segno 1)": 1,
-    "Everton (Segno 1)": 1
+    "Everton (Segno 1)": 1,
+    "Briston  city (Over 2.5)": 1
   },
   "risultati_manuali": {},
   "spese": [
@@ -230,12 +230,12 @@
     {
       "Data": "2026-12-31",
       "Pagina": "Schedina Manuale",
-      "Descrizione": "[Schedina Manuale] Multipla (3) Q.4.32: Birmingham-West Ham (Over 2.5), Brighton-Man United (Over 2.5), Eldense-Ceuta (Segno 1)",
+      "Descrizione": "[Schedina Manuale] Multipla (3) Q.4.32 Q.4.32: Briston  city-West Ham (Over 2.5), Brighton-Man United (Over 2.5), Eldense-Ceuta (Segno 1)",
       "Speso (€)": 5.0,
       "Vinto (€)": 0.0,
       "Potenziale (€)": 21.6,
       "Stato": "⏳ In corso",
-      "Dettagli": "E1^Birmingham^West Ham^Over 2.5^~E0^Brighton^Man United^Over 2.5^~SP2^Eldense^Ceuta^Segno 1^"
+      "Dettagli": "E1^Briston  city^West Ham^Over 2.5^01/01 16:00~E0^Brighton^Man United^Over 2.5^~SP2^Eldense^Ceuta^Segno 1^"
     },
     {
       "Data": "2026-12-31",
