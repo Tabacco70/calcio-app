@@ -4,6 +4,8 @@ import requests
 from datetime import datetime, timezone, timedelta, date
 from motore import API_KEY, URL_API, CAMPIONATI, norm, carica_dati, salva_tutto_su_url, chiave_giocata
 
+COPPE_EXTRA = ("soccer_fa_cup", "soccer_england_efl_cup", "soccer_spain_copa_del_rey", "soccer_italy_coppa_italia", "soccer_uefa_champs_league", "soccer_uefa_europa_league")
+
 @st.cache_data(ttl=1800)
 def _scarica_risultati_api(sport_key):
     try:
@@ -23,8 +25,8 @@ def _valuta_gol(hg, ag, esito):
     elif es == "Under 2.5": ok = ((hg + ag) <= 2)
     elif es == "Gol (GG)": ok = (hg > 0 and ag > 0)
     elif es == "NoGol (NG)": ok = (hg == 0 or ag == 0)
-    else: return "IN_CORSO"
-    return "VINTA" if ok else "PERSA"
+    else: return "IN_CORSO", ""
+    return ("VINTA" if ok else "PERSA"), f"{hg}-{ag}"
 
 def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
     codici_da_provare = [code_camp] + [v["code"] for v in CAMPIONATI.values() if v["code"] != code_camp]
@@ -43,7 +45,7 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
                     pass
             return _valuta_gol(int(riga['FTHG']), int(riga['FTAG']), esito)
 
-    keys_api = [v["odds"] for v in CAMPIONATI.values() if v["code"] == code_camp] + [v["odds"] for v in CAMPIONATI.values()]
+    keys_api = [v["odds"] for v in CAMPIONATI.values() if v["code"] == code_camp] + list(COPPE_EXTRA) + [v["odds"] for v in CAMPIONATI.values()]
     nc, nt = norm(casa), norm(trasf)
     for sk in dict.fromkeys(keys_api):
         for ev in _scarica_risultati_api(sk):
@@ -57,7 +59,7 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
                     elif sc.get("name", "").lower() == aa: ag = int(sc.get("score", 0))
                 if hg is not None and ag is not None:
                     return _valuta_gol(hg, ag, esito)
-    return "IN_CORSO"
+    return "IN_CORSO", ""
 
 def controlla_tutte_le_giocate():
     st.cache_data.clear()
@@ -71,7 +73,8 @@ def controlla_tutte_le_giocate():
             parti = ev.split("^")
             if len(parti) >= 4:
                 voci_coinvolte.append((parti[1], parti[2], parti[3]))
-                stati_ev.append(verifica_esito_singolo(parti[0], parti[1], parti[2], parti[3], r["Data"]))
+                st_sing, _ = verifica_esito_singolo(parti[0], parti[1], parti[2], parti[3], r["Data"])
+                stati_ev.append(st_sing)
         if not stati_ev:
             continue
         if "PERSA" in stati_ev:
@@ -92,13 +95,13 @@ def controlla_tutte_le_giocate():
 def mostra_tab4():
     st.subheader("💶 Registro Spese & Verifica Risultati")
     if st.button("🔄 Verifica Risultati Concluse (CSV + API)", type="primary"):
-        with st.spinner("Controllo risultati ufficiali su campionati e API..."):
+        with st.spinner("Controllo risultati ufficiali su campionati, coppe e API..."):
             n_agg = controlla_tutte_le_giocate()
             if n_agg > 0:
                 st.success(f"Aggiornate {n_agg} giocate!")
                 st.rerun()
             else:
-                st.info("Nessun nuovo risultato definitivo trovato (per partite di coppa usa i tasti rapidi Vinta/Persa qui sotto).")
+                st.info("Nessuna schedina intera ancora conclusa (controlla lo stato delle singole partite qui sotto).")
 
     st.markdown("---")
     tipo_filtro = st.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
@@ -156,10 +159,16 @@ def mostra_tab4():
                         if len(parti) >= 4:
                             dt_ev = parti[4] if len(parti) >= 5 else ""
                             eventi_parsed.append({"code": parti[0], "casa": parti[1], "trasf": parti[2], "esito": parti[3], "ora": dt_ev})
+                            badge_ev = ""
+                            if stato_r == "⏳ In corso":
+                                st_s, ris_s = verifica_esito_singolo(parti[0], parti[1], parti[2], parti[3], r["Data"])
+                                if st_s == "VINTA": badge_ev = f" — ✅ **({ris_s})**"
+                                elif st_s == "PERSA": badge_ev = f" — ❌ **({ris_s})**"
+                                else: badge_ev = " — ⏳"
                             if dt_ev:
-                                st.markdown(f"• 🕒 `{dt_ev}` | **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`")
+                                st.markdown(f"• 🕒 `{dt_ev}` | **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`{badge_ev}")
                             else:
-                                st.markdown(f"• **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`")
+                                st.markdown(f"• **{parti[1]} vs {parti[2]}** ➡️ `{parti[3]}`{badge_ev}")
                 else:
                     st.write(r["Descrizione"])
 
