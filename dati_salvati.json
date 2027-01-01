@@ -124,7 +124,12 @@
     "Everton (Segno 1)": 1,
     "Briston  city (Over 2.5)": 1
   },
-  "risultati_manuali": {},
+  "risultati_manuali": {
+    "bristol city|west ham": [
+      1,
+      2
+    ]
+  },
   "spese": [
     {
       "Data": "2026-12-31",
