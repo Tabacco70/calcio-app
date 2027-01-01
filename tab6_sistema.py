@@ -7,8 +7,7 @@ from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, e
 def mostra_tab6(max_giocate_sq):
     max_g = 3
     dati_sys = {}
-
-    st.subheader("🎯 Quote Vantaggiose (Value Bet) & Sistema 3 su 4")
+    st.subheader("Quote Vantaggiose (Value Bet) e Sistema 3 su 4")
     st.caption("Sistemi 3 su 4 (1 errore) con quote vicine a 1.80: basta indovinare 3 partite su 4 per ripagare il sistema.")
 
     oggi = (datetime.now(timezone.utc) + timedelta(hours=1)).date()
@@ -18,10 +17,10 @@ def mostra_tab6(max_giocate_sq):
     min_ev = c3.slider("Vantaggio Minimo (EV %)", 1, 30, 5, 1)
 
     c4, c5 = st.columns(2)
-    q_min = c4.number_input("Quota Minima (consigliata 1.70)", min_value=1.10, value=1.70, step=0.05, key="sys_qmin")
-    q_max = c5.number_input("Quota Massima (consigliata 2.20)", min_value=1.50, value=2.20, step=0.10, key="sys_qmax")
-    solo_top_sys = st.checkbox("Scansiona solo Top 6 Campionati (risparmia crediti API)", value=True, key="sys_top")
-    if st.button("🔍 Cerca Quote Vantaggiose (~1.80)", type="primary", key="btn_cerca_vb"):
+    q_min = c4.number_input("Quota Minima", min_value=1.10, value=1.70, step=0.05, key="sys_qmin")
+    q_max = c5.number_input("Quota Massima", min_value=1.50, value=2.20, step=0.10, key="sys_qmax")
+    solo_top_sys = st.checkbox("Scansiona solo Top 6 Campionati", value=True, key="sys_top")
+    if st.button("Cerca Quote Vantaggiose (~1.80)", type="primary", key="btn_cerca_vb"):
         with st.spinner("Ricerca migliori quote intorno a 1.80..."):
             lista_vb, rem_u = [], "N/D"
             gia_giocate = estrai_singole_gia_giocate()
@@ -46,8 +45,6 @@ def mostra_tab6(max_giocate_sq):
                         for sg in ("1", "X", "2", "Over 2.5", "Under 2.5"):
                             esito_lbl = f"Segno {sg}" if sg in ("1", "X", "2") else sg
                             if (cc.lower(), tc.lower(), esito_lbl.lower()) in gia_giocate: continue
-                            if dati_sys.get(chiave_giocata(cc, esito_lbl), 0) >= max_g: continue
-                            if dati_sys.get(chiave_giocata(tc, esito_lbl), 0) >= max_g: continue
                             q, p = qev[sg], res[sg]
                             if q_min <= q <= q_max:
                                 ev_val = ((p / 100.0) * q - 1.0) * 100.0
@@ -66,7 +63,7 @@ def mostra_tab6(max_giocate_sq):
         lista_v = st.session_state["lista_vb_sys"]
         st.success(f"Trovate {len(lista_v)} Value Bet | Crediti API: {st.session_state.get('rem_sys', 'N/D')}")
 
-        with st.expander("📊 Vedi tabella completa risultati trovati", expanded=False):
+        with st.expander("Vedi tabella completa risultati trovati", expanded=False):
             df_vis = pd.DataFrame(lista_v)
             st.dataframe(df_vis[["Partita", "Esito", "Quota", "Vantaggio", "Tua Prob.", "Campionato", "Data"]], hide_index=True, use_container_width=True)
 
@@ -74,19 +71,19 @@ def mostra_tab6(max_giocate_sq):
         opzioni_vb = [k for k in mappa_vb.keys()]
         default_sel = opzioni_vb[:4] if len(opzioni_vb) >= 4 else opzioni_vb
 
-        st.markdown("### 1️⃣ Seleziona le Partite per il Sistema (Consigliate: 4)")
+        st.markdown("### 1. Seleziona le Partite per il Sistema (Consigliate: 4)")
         selezionate_lbl = st.multiselect("Tocca per aggiungere o rimuovere partite (da 3 a 7):", options=opzioni_vb, default=default_sel, key="multi_vb_sys")
 
         n_sel = len(selezionate_lbl)
         if 3 <= n_sel <= 7:
-            st.markdown("### 2️⃣ Modifica Quote Sisal ed Esiti Selezionati")
+            st.markdown("### 2. Modifica Quote Sisal ed Esiti Selezionati")
             righe_scelte = []
             opz_esiti = ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)")
 
             for i_s, lbl in enumerate(selezionate_lbl):
                 item = mappa_vb[lbl]
                 with st.container(border=True):
-                    st.markdown(f"**{i_s+1}. {item['Partita']}** (`{item['Campionato']}` — 🕒 `{item['Data']}` | Tua Prob: `{item['Tua Prob.']}`)")
+                    st.markdown(f"**{i_s+1}. {item['Partita']}** ({item['Campionato']} - {item['Data']} | Prob: {item['Tua Prob.']})")
                     col_es, col_qt = st.columns(2)
                     idx_e = opz_esiti.index(item["Esito"]) if item["Esito"] in opz_esiti else 0
                     es_mod = col_es.selectbox("Esito:", opz_esiti, index=idx_e, key=f"sys_es_{i_s}_{item['casa']}")
@@ -94,11 +91,11 @@ def mostra_tab6(max_giocate_sq):
                     righe_scelte.append({"casa": item["casa"], "trasf": item["trasf"], "code": item["code"], "Esito": es_mod, "Quota": float(qt_mod), "Data": item["Data"]})
 
             q_media_sel = round(sum(x["Quota"] for x in righe_scelte) / n_sel, 2)
-            st.markdown(f"### 3️⃣ Sviluppo Sistema (Quota media selezionata: **`{q_media_sel:.2f}`**)")
+            st.markdown(f"### 3. Sviluppo Sistema (Quota media selezionata: {q_media_sel:.2f})")
             s_col1, s_col2 = st.columns(2)
             opz_err = [x for x in range(1, n_sel - 1)] if n_sel == 3 else [x for x in range(1, n_sel)]
-            errori_ammessi = s_col1.selectbox("Errori ammessi:", opz_err, index=0, format_func=lambda x: f"{x} {'errore' if x == 1 else 'errori'} ({n_sel - x} su {n_sel})", key="err_sys")
-            imp_colonna = s_col2.number_input("Puntata per colonna (€):", min_value=0.5, value=1.0, step=0.5, key="imp_col_sys")
+            errori_ammessi = s_col1.selectbox("Errori ammessi:", opz_err, index=0, format_func=lambda x: f"{x} errore ({n_sel - x} su {n_sel})", key="err_sys")
+            imp_colonna = s_col2.number_input("Puntata per colonna (Euro):", min_value=0.5, value=1.0, step=0.5, key="imp_col_sys")
 
             k_comb = n_sel - errori_ammessi
             combinazioni = [c for c in combinations(righe_scelte, k_comb)]
@@ -119,27 +116,27 @@ def mostra_tab6(max_giocate_sq):
 
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Colonne", f"{n_colonne}", f"{k_comb} su {n_sel}")
-            m2.metric("Spesa Totale", f"{spesa_totale:.2f} €", f"{imp_colonna:.2f} € / col.")
-            m3.metric("Vincita Min (1 col.)", f"{vinc_min:.2f} €", f"{diff_breakeven:+.2f} € vs Spesa")
-            m4.metric("Vincita Max", f"{vinc_max:.2f} €", "0 errori")
+            m2.metric("Spesa Totale", f"{spesa_totale:.2f} Euro", f"{imp_colonna:.2f} / col.")
+            m3.metric("Vincita Min (1 col.)", f"{vinc_min:.2f} Euro", f"{diff_breakeven:+.2f} vs Spesa")
+            m4.metric("Vincita Max", f"{vinc_max:.2f} Euro", "0 errori")
 
             if vinc_min >= spesa_totale:
-                st.success(f"✅ **SISTEMA PROTETTO (Break-Even Garantito):** Anche indovinando una sola colonna (Quota min. `{quota_col_min:.2f}` >= `{n_colonne}` colonne), ripaghi tutta la spesa di **{spesa_totale:.2f} €** con un utile minimo di **+{diff_breakeven:.2f} €**!")
+                st.success(f"SISTEMA PROTETTO (Break-Even Garantito): Anche indovinando 1 colonna (Quota min. {quota_col_min:.2f} >= {n_colonne}), ripaghi {spesa_totale:.2f} Euro con utile minimo +{diff_breakeven:.2f} Euro.")
             else:
-                st.warning(f"⚠️ **COPERTURA INSUFFICIENTE:** Con 1 sola colonna vincente incassi **{vinc_min:.2f} €** contro **{spesa_totale:.2f} €** spesi (perdita **{diff_breakeven:.2f} €**). Serve una quota colonna di almeno **`{n_colonne:.2f}`** (quota media **`{q_media_necessaria:.2f}`** a partita).")
+                st.warning(f"COPERTURA INSUFFICIENTE: Con 1 colonna vincente incassi {vinc_min:.2f} Euro contro {spesa_totale:.2f} Euro spesi (perdita {diff_breakeven:.2f} Euro). Serve quota colonna >= {n_colonne:.2f} (media {q_media_necessaria:.2f} a partita).")
 
-            with st.expander(f"📄 Visualizza le {n_colonne} Colonne da giocare su Sisal", expanded=True):
+            with st.expander(f"Visualizza le {n_colonne} Colonne da giocare su Sisal", expanded=True):
                 for i_c, comb in enumerate(combinazioni, 1):
                     q_c = 1.0
                     testo_ev = []
                     for m in comb:
                         q_c *= m["Quota"]
-                        testo_ev.append(f"**{m['casa']}-{m['trasf']}** (`{m['Esito']}` @ {m['Quota']:.2f})")
+                        testo_ev.append(f"**{m['casa']}-{m['trasf']}** ({m['Esito']} @ {m['Quota']:.2f})")
                     v_c = round(imp_colonna * q_c, 2)
-                    esito_cop = "✅ Ripaga" if v_c >= spesa_totale else "⚠️ Sotto spesa"
-                    st.markdown(f"**Colonna #{i_c}** (Quota `{q_c:.2f}` ➡️ **{v_c:.2f} €** — {esito_cop}): " + " + ".join(testo_ev))
+                    esito_cop = "OK Ripaga" if v_c >= spesa_totale else "Sotto spesa"
+                    st.markdown(f"**Colonna #{i_c}** (Quota {q_c:.2f} -> **{v_c:.2f} Euro** - {esito_cop}): " + " + ".join(testo_ev))
 
-            if st.button(f"📌 Salva tutte le {n_colonne} Colonne nel Registro (Verifica Auto)", type="primary", key="btn_salva_sys"):
+            if st.button(f"Salva tutte le {n_colonne} Colonne nel Registro", type="primary", key="btn_salva_sys"):
                 for i_c, comb in enumerate(combinazioni, 1):
                     q_c = 1.0
                     dett_c, nomi_c = [], []
@@ -151,11 +148,11 @@ def mostra_tab6(max_giocate_sq):
                         "Data": date.today(), "Pagina": f"Sistema {k_comb}/{n_sel}",
                         "Descrizione": f"[Sistema {k_comb}/{n_sel} Col.{i_c}] Q.{q_c:.2f}: {', '.join(nomi_c)}",
                         "Speso (€)": float(imp_colonna), "Vinto (€)": 0.0,
-                        "Potenziale (€)": round(imp_colonna * q_c, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_c)
+                        "Potenziale (€)": round(imp_colonna * q_c, 2), "Stato": "In corso", "Dettagli": "~".join(dett_c)
                     })
                 salva_tutto_su_url()
                 st.session_state["lista_vb_sys"] = []
                 st.success(f"Salvate tutte le {n_colonne} colonne del sistema!")
                 st.rerun()
         elif n_sel > 0:
-            st.info("Seleziona da **3 a 7 partite** nel menu sopra per sviluppare il sistema.")
+            st.info("Seleziona da 3 a 7 partite nel menu sopra per sviluppare il sistema.")
