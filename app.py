@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 from itertools import combinations
 from datetime import datetime, timezone, timedelta, date
-from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, carica_da_url, carica_spese_da_url, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate
+from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, carica_da_url, carica_spese_da_url, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate, get_lista_chiavi_api
 from sidebar import mostra_sidebar
 from tab1_sisal import mostra_tab1
 from tab2_multipla import mostra_tab2
@@ -14,24 +14,56 @@ st.set_page_config(page_title="Analisi Calcio & Value Bet", page_icon="⚽", lay
 
 if "storico_squadre" not in st.session_state: st.session_state.storico_squadre = carica_da_url()
 if "registro_spese" not in st.session_state: st.session_state.registro_spese = carica_spese_da_url()
-if "ultima_multipla" not in st.session_state: st.session_state.ultima_multipla = list()
+if "ultima_multipla" not in st.session_state: st.session_state.ultima_multipla = []
 if "rem_api" not in st.session_state: st.session_state.rem_api = "N/D"
 
 st.title("⚽ Analisi Calcio & Value Bet")
 budget, max_giocate_sq = mostra_sidebar()
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["🔍 Verifica Sisal", "🤖 Multipla Auto", "🏆 Top Pronostici", "🎯 Value Bet & Sistema", "✍️ Schedina Manuale", "💶 Spese & Bilancio"])
+tot_speso_c = sum(float(r.get("Speso (€)", 0.0)) for r in st.session_state.registro_spese)
+tot_vinto_c = sum(float(r.get("Vinto (€)", 0.0)) for r in st.session_state.registro_spese)
+budget_attuale = round(budget - tot_speso_c + tot_vinto_c, 2)
+in_corso_cnt = sum(1 for r in st.session_state.registro_spese if r.get("Stato") == "⏳ In corso")
+rem_str = str(st.session_state.get("rem_api", "N/D"))
+semaforo = "🟢" if rem_str.isdigit() and int(rem_str) > 100 else ("🟡" if rem_str.isdigit() and int(rem_str) > 30 else "⚪")
+idx_k_vis = int(st.session_state.get("api_key_idx", 0)) + 1
+tot_k_vis = len(get_lista_chiavi_api())
 
-with tab1: mostra_tab1(budget, max_giocate_sq)
-with tab2: mostra_tab2(budget, max_giocate_sq)
-with tab3: mostra_tab3(max_giocate_sq)
-with tab5: mostra_tab5(max_giocate_sq)
-with tab6: mostra_tab4()
+c_top1, c_top2, c_top3, c_top4 = st.columns(4)
+c_top1.metric("💰 Budget Attuale", f"{budget_attuale:.2f} €", f"{tot_vinto_c - tot_speso_c:+.2f} €")
+c_top2.metric("⏳ Schedine in Corso", f"{in_corso_cnt}")
+c_top3.metric("🔑 Chiave API Attiva", f"#{idx_k_vis} di {tot_k_vis}")
+c_top4.metric(f"{semaforo} Crediti API", rem_str)
+
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+    "1️⃣ Verifica Singola",
+    "2️⃣ Multipla Auto",
+    "3️⃣ Top Pronostici",
+    "4️⃣ Sistema & Value Bet",
+    "5️⃣ Aggiungi a Mano",
+    "6️⃣ Spese & Risultati"
+])
+
+with tab1:
+    st.caption("Controlla se la quota di una partita è conveniente prima di giocarla.")
+    mostra_tab1(budget, max_giocate_sq)
+with tab2:
+    st.caption("Genera automaticamente una schedina multipla filtrata per probabilità.")
+    mostra_tab2(budget, max_giocate_sq)
+with tab3:
+    st.caption("Scopri subito i pronostici statisticamente più solidi dei prossimi giorni.")
+    mostra_tab3(max_giocate_sq)
+with tab5:
+    st.caption("Registra una schedina giocata fuori dall'app con data e ora automatiche.")
+    mostra_tab5(max_giocate_sq)
+with tab6:
+    mostra_tab4()
 with tab4:
+    st.caption("Scegli un profilo di rischio pronto all'uso e sviluppa un sistema a correzione d'errore (es. 3 su 4).")
     max_g_sys = max_giocate_sq if type(max_giocate_sq) is int else 3
     dati_sys = {}
     if st.session_state.registro_spese:
-        gruppi_sistemi = list()
+        gruppi_sistemi = []
         gruppo_corrente = set()
         for r in st.session_state.registro_spese:
             desc_r = str(r.get("Descrizione", ""))
@@ -64,32 +96,44 @@ with tab4:
             st.caption("Nessuna giocata registrata finora nei sistemi.")
         else:
             ordinati = sorted(attivi_sys.items(), key=lambda x: x[1], reverse=True)
-            righe_st = list()
+            righe_st = []
             for pos, (k, v) in enumerate(ordinati, 1):
                 med = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
                 righe_st.append({"Squadra (Esito)": f"{med}{k}", "Volte": f"{v}/{max_g_sys}", "Stato": "🛑 BLOCCATA" if v >= max_g_sys else "✅ Disponibile"})
             st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
 
-    st.subheader("🎯 Value Bet Alta Probabilità & Sistema 3 su 4")
-    st.write("Filtra per alta probabilità statistica e sviluppa un sistema a girare (es. 3 su 4) senza partite base.")
+    st.subheader("🎯 Sistema 3 su 4 & Value Bet")
+    profilo_rischio = st.radio(
+        "Scegli modalità (per principianti):",
+        ("🟢 Prudente (Prob. 65%+, Quota 1.50-1.85)", "🟡 Equilibrato Consigliato (Prob. 60%+, Quota 1.70-2.20)", "🔴 Quota Alta (Prob. 50%+, Quota 2.10-3.20)"),
+        index=1,
+        horizontal=True
+    )
+
+    if profilo_rischio.startswith("🟢"):
+        def_p, def_ev, def_q1, def_q2 = 65, 3, 1.50, 1.85
+    elif profilo_rischio.startswith("🔴"):
+        def_p, def_ev, def_q1, def_q2 = 50, 5, 2.10, 3.20
+    else:
+        def_p, def_ev, def_q1, def_q2 = 60, 5, 1.70, 2.20
 
     oggi_s = (datetime.now(timezone.utc) + timedelta(hours=1)).date()
     sc1, sc2 = st.columns(2)
     d_da_s = sc1.date_input("Dal giorno", value=oggi_s, key="sys_da")
     d_a_s = sc2.date_input("Al giorno", value=oggi_s + timedelta(days=7), key="sys_a")
+    solo_top_s = st.checkbox("Scansiona solo Top 6 Campionati (consigliato)", value=True, key="sys_top")
 
-    sf1, sf2 = st.columns(2)
-    min_prob_s = sf1.slider("Probabilità Minima Tua (%)", 40, 85, 60, 5, key="sys_prob")
-    min_ev_s = sf2.slider("Vantaggio Minimo (EV %)", 0, 25, 5, 1, key="sys_ev")
+    with st.expander("⚙️ Impostazioni avanzate (modifica soglie manualmente)", expanded=False):
+        sf1, sf2 = st.columns(2)
+        min_prob_s = sf1.slider("Probabilità Minima Tua (%)", 40, 85, def_p, 5, key=f"sys_prob_{def_p}")
+        min_ev_s = sf2.slider("Vantaggio Minimo (EV %)", 0, 25, def_ev, 1, key=f"sys_ev_{def_ev}")
+        sc4, sc5 = st.columns(2)
+        q_min_s = sc4.number_input("Quota Minima", min_value=1.10, value=def_q1, step=0.05, key=f"sys_qmin_{def_q1}")
+        q_max_s = sc5.number_input("Quota Massima", min_value=1.40, value=def_q2, step=0.05, key=f"sys_qmax_{def_q2}")
 
-    sc4, sc5 = st.columns(2)
-    q_min_s = sc4.number_input("Quota Minima", min_value=1.10, value=1.70, step=0.05, key="sys_qmin")
-    q_max_s = sc5.number_input("Quota Massima", min_value=1.40, value=2.20, step=0.05, key="sys_qmax")
-    solo_top_s = st.checkbox("Scansiona solo Top 6 Campionati", value=True, key="sys_top")
-
-    if st.button("🔍 Cerca Pronostici Alta Probabilità & Value", type="primary", key="btn_cerca_vb"):
+    if st.button("🔍 Cerca Pronostici per il Sistema", type="primary", key="btn_cerca_vb"):
         with st.spinner("Analisi probabilità e quote..."):
-            lista_vb, rem_u = list(), "N/D"
+            lista_vb, rem_u = [], "N/D"
             gia_giocate = estrai_singole_gia_giocate()
             for nc, inf in CAMPIONATI.items():
                 if solo_top_s and not inf["top"]: continue
@@ -97,7 +141,9 @@ with tab4:
                 if len(df) < 10: continue
                 sqs = df['HomeTeam'].unique()
                 dati_o, rem = scarica_quote(inf["odds"])
-                if str(rem).isdigit(): rem_u = rem
+                if str(rem).isdigit():
+                    rem_u = rem
+                    st.session_state.rem_api = rem
                 for ev in dati_o:
                     try:
                         dt_it = datetime.fromisoformat(ev.get('commence_time', '').replace("Z", "+00:00")) + timedelta(hours=1)
@@ -142,7 +188,7 @@ with tab4:
         n_sel = len(selezionate_lbl)
         if 3 <= n_sel <= 7:
             st.markdown("### 2. Modifica Quote Sisal ed Esiti Selezionati")
-            righe_scelte = list()
+            righe_scelte = []
             opz_esiti = ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)")
 
             for i_s, lbl in enumerate(selezionate_lbl):
@@ -167,7 +213,7 @@ with tab4:
             n_colonne = len(combinazioni)
             spesa_totale = round(n_colonne * imp_colonna, 2)
 
-            vincite_colonne, quote_colonne = list(), list()
+            vincite_colonne, quote_colonne = [], []
             for comb in combinazioni:
                 q_c = 1.0
                 for m in comb: q_c *= m["Quota"]
@@ -193,7 +239,7 @@ with tab4:
             with st.expander(f"📄 Visualizza le {n_colonne} Colonne da giocare su Sisal", expanded=True):
                 for i_c, comb in enumerate(combinazioni, 1):
                     q_c = 1.0
-                    testo_ev = list()
+                    testo_ev = []
                     for m in comb:
                         q_c *= m["Quota"]
                         testo_ev.append(f"**{m['casa']}-{m['trasf']}** ({m['Esito']} @ {m['Quota']:.2f})")
@@ -204,7 +250,7 @@ with tab4:
             if st.button(f"📌 Salva tutte le {n_colonne} Colonne nel Registro", type="primary", key="btn_salva_sys"):
                 for i_c, comb in enumerate(combinazioni, 1):
                     q_c = 1.0
-                    dett_c, nomi_c = list(), list()
+                    dett_c, nomi_c = [], []
                     for m in comb:
                         q_c *= m["Quota"]
                         dett_c.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
@@ -216,7 +262,7 @@ with tab4:
                         "Potenziale (€)": round(imp_colonna * q_c, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_c)
                     })
                 salva_tutto_su_url()
-                st.session_state["lista_vb_sys"] = list()
+                st.session_state["lista_vb_sys"] = []
                 st.success(f"Salvate tutte le {n_colonne} colonne del sistema!")
                 st.rerun()
         elif n_sel > 0:
