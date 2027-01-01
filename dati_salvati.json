@@ -137,7 +137,11 @@
     "Sociedad (Over 2.5)": 1,
     "Osasuna (Over 2.5)": 1,
     "Girona (Under 2.5)": 1,
-    "Sabadell (Under 2.5)": 1
+    "Sabadell (Under 2.5)": 1,
+    "Paris FC (Over 2.5)": 1,
+    "Le Havre (Over 2.5)": 1,
+    "Plymouth (Over 2.5)": 1,
+    "Luton (Over 2.5)": 1
   },
   "risultati_manuali": {
     "bristol city|west ham": [
@@ -432,6 +436,16 @@
       "Potenziale (€)": 51.37,
       "Stato": "⏳ In corso",
       "Dettagli": "SP1^Santander^Ath Bilbao^Over 2.5^03/01 18:30~SP1^Sociedad^Osasuna^Over 2.5^02/01 18:30~SP2^Girona^Sabadell^Under 2.5^02/01 16:15"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Multipla Auto",
+      "Descrizione": "[Multipla Auto] Q.2.39: Paris FC-Le Havre (Over 2.5), Plymouth-Luton (Over 2.5)",
+      "Speso (€)": 10.55,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 25.18,
+      "Stato": "⏳ In corso",
+      "Dettagli": "F1^Paris FC^Le Havre^Over 2.5^03/01 17:15~E2^Plymouth^Luton^Over 2.5^02/01 16:00"
     }
   ]
 }
