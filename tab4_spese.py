@@ -1,30 +1,20 @@
 import streamlit as st
 import pandas as pd
-from datetime import timedelta, date
-from motore import CAMPIONATI, carica_dati, salva_tutto_su_url, chiave_giocata
+import requests
+from datetime import datetime, timezone, timedelta, date
+from motore import API_KEY, URL_API, CAMPIONATI, norm, carica_dati, salva_tutto_su_url, chiave_giocata
 
-def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
-    codici_da_provare = [code_camp] + [v["code"] for v in CAMPIONATI.values() if v["code"] != code_camp]
-    riga = None
-    df_trovato = None
-    for cd in codici_da_provare:
-        df = carica_dati(cd)
-        if df.empty: continue
-        m = df[(df['HomeTeam'].str.strip().str.lower() == casa.strip().lower()) & (df['AwayTeam'].str.strip().str.lower() == trasf.strip().lower())]
-        if len(m) > 0:
-            riga = m.iloc[-1]
-            df_trovato = df
-            break
-    if riga is None:
-        return "IN_CORSO"
-    if 'Date' in df_trovato.columns:
-        try:
-            dt_partita = pd.to_datetime(str(riga['Date']).strip(), dayfirst=True, errors='coerce')
-            if pd.notna(dt_partita) and dt_partita.date() < (data_giocata - timedelta(days=1)):
-                return "IN_CORSO"
-        except:
-            pass
-    hg, ag = int(riga['FTHG']), int(riga['FTAG'])
+@st.cache_data(ttl=1800)
+def _scarica_risultati_api(sport_key):
+    try:
+        res = requests.get(f"{URL_API}{sport_key}/scores/", params={"apiKey": API_KEY, "daysFrom": 3}, timeout=8)
+        if res.status_code == 200:
+            return res.json()
+    except:
+        pass
+    return []
+
+def _valuta_gol(hg, ag, esito):
     es = esito.replace("Segno ", "").strip()
     if es == "1": ok = (hg > ag)
     elif es == "X": ok = (hg == ag)
@@ -35,6 +25,40 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
     elif es == "NoGol (NG)": ok = (hg == 0 or ag == 0)
     else: return "IN_CORSO"
     return "VINTA" if ok else "PERSA"
+
+def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
+    codici_da_provare = [code_camp] + [v["code"] for v in CAMPIONATI.values() if v["code"] != code_camp]
+    for cd in codici_da_provare:
+        df = carica_dati(cd)
+        if df.empty: continue
+        m = df[(df['HomeTeam'].str.strip().str.lower() == casa.strip().lower()) & (df['AwayTeam'].str.strip().str.lower() == trasf.strip().lower())]
+        if len(m) > 0:
+            riga = m.iloc[-1]
+            if 'Date' in df.columns:
+                try:
+                    dt_partita = pd.to_datetime(str(riga['Date']).strip(), dayfirst=True, errors='coerce')
+                    if pd.notna(dt_partita) and dt_partita.date() < (data_giocata - timedelta(days=1)):
+                        continue
+                except:
+                    pass
+            return _valuta_gol(int(riga['FTHG']), int(riga['FTAG']), esito)
+
+    # Secondo tentativo: controlla API scores recenti
+    keys_api = [v["odds"] for v in CAMPIONATI.values() if v["code"] == code_camp] + [v["odds"] for v in CAMPIONATI.values() if v["top"]]
+    nc, nt = norm(casa), norm(trasf)
+    for sk in dict.fromkeys(keys_api):
+        for ev in _scarica_risultati_api(sk):
+            if not ev.get("completed"): continue
+            ha, aa = ev.get("home_team", "").lower(), ev.get("away_team", "").lower()
+            if (nc in ha or ha in nc) and (nt in aa or aa in nt):
+                scores = ev.get("scores") or []
+                hg, ag = None, None
+                for sc in scores:
+                    if sc.get("name", "").lower() == ha: hg = int(sc.get("score", 0))
+                    elif sc.get("name", "").lower() == aa: ag = int(sc.get("score", 0))
+                if hg is not None and ag is not None:
+                    return _valuta_gol(hg, ag, esito)
+    return "IN_CORSO"
 
 def controlla_tutte_le_giocate():
     st.cache_data.clear()
@@ -66,16 +90,18 @@ def controlla_tutte_le_giocate():
             aggiornate += 1
     salva_tutto_su_url()
     return aggiornate
+
+
 def mostra_tab4():
     st.subheader("💶 Registro Spese & Verifica Risultati")
-    if st.button("🔄 Verifica Risultati Concluse (0 Crediti)", type="primary"):
-        with st.spinner("Controllo risultati ufficiali su tutti i campionati..."):
+    if st.button("🔄 Verifica Risultati Concluse", type="primary"):
+        with st.spinner("Controllo risultati ufficiali su campionati e API..."):
             n_agg = controlla_tutte_le_giocate()
             if n_agg > 0:
                 st.success(f"Aggiornate {n_agg} giocate!")
                 st.rerun()
             else:
-                st.info("Nessun nuovo risultato definitivo trovato nei campionati (per amichevoli o coppe usa i tasti rapidi Vinta/Persa qui sotto).")
+                st.info("Nessun nuovo risultato definitivo trovato (per partite di coppa usa i tasti rapidi Vinta/Persa qui sotto).")
 
     st.markdown("---")
     tipo_filtro = st.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
