@@ -2,12 +2,16 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import requests
+import base64
+import json
 from datetime import datetime, timezone, timedelta, date
 from scipy.stats import poisson
 
 API_KEY = "306a06e3e43603976221f0ab8f93addd"
 URL_CSV = "https://" + "www." + "football-data" + ".co.uk/mmz4281/"
 URL_API = "https://" + "api." + "the-odds-api" + ".com/v4/sports/"
+GITHUB_REPO = "Tabacco70/calcio-app"
+GITHUB_FILE = "dati_salvati.json"
 
 CAMPIONATI = {
     "Italia - Serie A": {"code": "I1", "odds": "soccer_italy_serie_a", "top": True},
@@ -50,37 +54,47 @@ def chiave_giocata(squadra, esito):
     return f"{squadra} ({es_clean})"
 
 def verifica_schedina_esistente(lista_eventi_nuovi):
-    if not lista_eventi_nuovi:
-        return False, ""
+    if not lista_eventi_nuovi: return False, ""
     set_nuovo = set((c.strip().lower(), t.strip().lower(), e.strip().lower()) for c, t, e in lista_eventi_nuovi)
     for r in st.session_state.registro_spese:
-        if r.get("Stato") == "❌ PERSA":
-            continue
+        if r.get("Stato") == "❌ PERSA": continue
         dett = str(r.get("Dettagli", "")).strip()
-        if not dett:
-            continue
+        if not dett: continue
         set_salvato = set()
         for ev in dett.split("~"):
             parti = ev.split("^")
-            if len(parti) >= 4:
-                set_salvato.add((parti[1].strip().lower(), parti[2].strip().lower(), parti[3].strip().lower()))
+            if len(parti) >= 4: set_salvato.add((parti[1].strip().lower(), parti[2].strip().lower(), parti[3].strip().lower()))
         if set_nuovo == set_salvato:
             return True, f"Schedina identica già salvata il {r.get('Data')} ({r.get('Stato', 'In corso')})"
     return False, ""
+
 def estrai_singole_gia_giocate():
     gia_giocate = set()
     for r in st.session_state.registro_spese:
-        if r.get("Stato") == "❌ PERSA":
-            continue
+        if r.get("Stato") == "❌ PERSA": continue
         dett = str(r.get("Dettagli", "")).strip()
         if dett:
             for ev in dett.split("~"):
                 parti = ev.split("^")
-                if len(parti) >= 4:
-                    gia_giocate.add((parti[1].strip().lower(), parti[2].strip().lower(), parti[3].strip().lower()))
+                if len(parti) >= 4: gia_giocate.add((parti[1].strip().lower(), parti[2].strip().lower(), parti[3].strip().lower()))
     return gia_giocate
+def _leggi_github():
+    token = st.secrets.get("GITHUB_TOKEN", "")
+    if not token: return None, None
+    url = f"https://github.com{GITHUB_REPO}/contents/{GITHUB_FILE}"
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    try:
+        res = requests.get(url, headers=headers, timeout=8)
+        if res.status_code == 200:
+            dati_b64 = res.json().get("content", "")
+            sha = res.json().get("sha", "")
+            return json.loads(base64.b64decode(dati_b64).decode("utf-8")), sha
+    except Exception: pass
+    return None, None
 
 def carica_da_url():
+    dati_gh, _ = _leggi_github()
+    if dati_gh and "squadre" in dati_gh: return dati_gh["squadre"]
     dati = {}
     raw = st.query_params.get("g", "")
     if raw:
@@ -91,6 +105,14 @@ def carica_da_url():
     return dati
 
 def carica_spese_da_url():
+    dati_gh, _ = _leggi_github()
+    if dati_gh and "spese" in dati_gh:
+        spese = list()
+        for item in dati_gh["spese"]:
+            copia = dict(item)
+            if "Data" in copia: copia["Data"] = date.fromisoformat(str(copia["Data"]))
+            spese.append(copia)
+        return spese
     spese = list()
     raw = st.query_params.get("s", "")
     if raw:
@@ -106,6 +128,7 @@ def salva_tutto_su_url():
     pulito = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
     if pulito: st.query_params["g"] = ",".join([f"{k}:{v}" for k, v in pulito.items()])
     elif "g" in st.query_params: del st.query_params["g"]
+    spese_ser = list()
     if st.session_state.registro_spese:
         righe_str = list()
         for r in st.session_state.registro_spese:
@@ -114,8 +137,22 @@ def salva_tutto_su_url():
             stato = str(r.get("Stato", "⏳ In corso")).replace("|", "-").replace(";", ",")
             dett = str(r.get("Dettagli", "")).replace("|", "-").replace(";", ",")
             righe_str.append(f"{d_str}|{desc}|{r['Speso (€)']:.2f}|{r['Vinto (€)']:.2f}|{float(r.get('Potenziale (€)', 0.0)):.2f}|{stato}|{dett}")
+            copia = dict(r)
+            copia["Data"] = d_str
+            spese_ser.append(copia)
         st.query_params["s"] = ";".join(righe_str)
     elif "s" in st.query_params: del st.query_params["s"]
+
+    token = st.secrets.get("GITHUB_TOKEN", "")
+    if token:
+        _, sha = _leggi_github()
+        url = f"https://github.com{GITHUB_REPO}/contents/{GITHUB_FILE}"
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+        payload_json = json.dumps({"squadre": pulito, "spese": spese_ser}, ensure_ascii=False, indent=2)
+        body = {"message": "Auto-save dati app", "content": base64.b64encode(payload_json.encode("utf-8")).decode("utf-8")}
+        if sha: body["sha"] = sha
+        try: requests.put(url, headers=headers, json=body, timeout=8)
+        except Exception: pass
 
 @st.cache_data(ttl=21600)
 def carica_dati(code):
