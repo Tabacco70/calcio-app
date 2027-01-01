@@ -3,12 +3,21 @@ import pandas as pd
 from datetime import timedelta, date
 from motore import CAMPIONATI, carica_dati, salva_tutto_su_url, chiave_giocata
 
-def verifica_esito_singolo(df, casa, trasf, esito, data_giocata):
-    m = df[(df['HomeTeam'].str.strip().str.lower() == casa.strip().lower()) & (df['AwayTeam'].str.strip().str.lower() == trasf.strip().lower())]
-    if len(m) == 0:
+def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
+    codici_da_provare = [code_camp] + [v["code"] for v in CAMPIONATI.values() if v["code"] != code_camp]
+    riga = None
+    df_trovato = None
+    for cd in codici_da_provare:
+        df = carica_dati(cd)
+        if df.empty: continue
+        m = df[(df['HomeTeam'].str.strip().str.lower() == casa.strip().lower()) & (df['AwayTeam'].str.strip().str.lower() == trasf.strip().lower())]
+        if len(m) > 0:
+            riga = m.iloc[-1]
+            df_trovato = df
+            break
+    if riga is None:
         return "IN_CORSO"
-    riga = m.iloc[-1]
-    if 'Date' in df.columns:
+    if 'Date' in df_trovato.columns:
         try:
             dt_partita = pd.to_datetime(str(riga['Date']).strip(), dayfirst=True, errors='coerce')
             if pd.notna(dt_partita) and dt_partita.date() < (data_giocata - timedelta(days=1)):
@@ -39,8 +48,7 @@ def controlla_tutte_le_giocate():
             parti = ev.split("^")
             if len(parti) >= 4:
                 voci_coinvolte.append((parti[1], parti[2], parti[3]))
-                df = carica_dati(parti[0])
-                stati_ev.append(verifica_esito_singolo(df, parti[1], parti[2], parti[3], r["Data"]) if not df.empty else "IN_CORSO")
+                stati_ev.append(verifica_esito_singolo(parti[0], parti[1], parti[2], parti[3], r["Data"]))
         if not stati_ev:
             continue
         if "PERSA" in stati_ev:
@@ -61,13 +69,13 @@ def controlla_tutte_le_giocate():
 def mostra_tab4():
     st.subheader("💶 Registro Spese & Verifica Risultati")
     if st.button("🔄 Verifica Risultati Concluse (0 Crediti)", type="primary"):
-        with st.spinner("Controllo risultati ufficiali..."):
+        with st.spinner("Controllo risultati ufficiali su tutti i campionati..."):
             n_agg = controlla_tutte_le_giocate()
             if n_agg > 0:
                 st.success(f"Aggiornate {n_agg} giocate!")
                 st.rerun()
             else:
-                st.info("Nessun nuovo risultato definitivo trovato nei campionati (per le coppe usa i tasti rapidi Vinta/Persa qui sotto).")
+                st.info("Nessun nuovo risultato definitivo trovato nei campionati (per amichevoli o coppe usa i tasti rapidi Vinta/Persa qui sotto).")
 
     st.markdown("---")
     tipo_filtro = st.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
@@ -202,3 +210,5 @@ def mostra_tab4():
                         st.rerun()
     else:
         st.info("Nessuna giocata salvata finora.")
+
+
