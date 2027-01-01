@@ -45,8 +45,14 @@ def mostra_sidebar():
 
         st.markdown("---")
         st.header("⚙️ Impostazioni")
-        budget = st.number_input("💰 Budget Iniziale (€)", min_value=0.0, value=100.0, step=10.0)
-        max_giocate_sq = st.number_input("🛑 Max giocate per squadra", min_value=1, max_value=20, value=3, step=1)
+        b_corr = float(st.session_state.get("budget_salvato", 100.0))
+        m_corr = int(st.session_state.get("max_g_salvato", 3))
+        budget = st.number_input("💰 Budget Iniziale (€)", min_value=0.0, value=b_corr, step=10.0, key="sb_budget_in")
+        max_giocate_sq = st.number_input("🛑 Max giocate per squadra", min_value=1, max_value=20, value=m_corr, step=1, key="sb_maxg_in")
+        if budget != b_corr or max_giocate_sq != m_corr:
+            st.session_state["budget_salvato"] = float(budget)
+            st.session_state["max_g_salvato"] = int(max_giocate_sq)
+            salva_tutto_su_url()
 
         st.markdown("---")
         st.subheader("💾 Backup & Ripristino Dati")
@@ -63,6 +69,8 @@ def mostra_sidebar():
             spese_export.append(copia)
 
         dati_json = json.dumps({
+            "budget": budget,
+            "max_g": max_giocate_sq,
             "api_keys": chiavi,
             "api_key_idx": st.session_state.get("api_key_idx", 0),
             "squadre": st.session_state.storico_squadre,
@@ -77,6 +85,8 @@ def mostra_sidebar():
             if st.button("✅ Ripristina Dati"):
                 try:
                     contenuto = json.loads(file_up.read().decode("utf-8"))
+                    if "budget" in contenuto: st.session_state["budget_salvato"] = float(contenuto["budget"])
+                    if "max_g" in contenuto: st.session_state["max_g_salvato"] = int(contenuto["max_g"])
                     if "api_keys" in contenuto: st.session_state["api_keys_list"] = contenuto["api_keys"]
                     if "squadre" in contenuto: st.session_state.storico_squadre = contenuto["squadre"]
                     if "risultati_manuali" in contenuto: st.session_state["risultati_manuali_match"] = contenuto["risultati_manuali"]
