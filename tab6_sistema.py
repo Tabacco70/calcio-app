@@ -6,13 +6,8 @@ from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, e
 
 def mostra_tab6(max_giocate_sq):
     max_g = 3
-    try:
-        max_g = int(max_giocate_sq)
-    except:
-        max_g = 3
-
     dati_sys = {}
-    try:
+    if "registro_spese" in st.session_state and st.session_state.registro_spese:
         for r in st.session_state.registro_spese:
             if str(r.get("Descrizione", "")).startswith("[Sistema") and r.get("Stato") != "❌ PERSA":
                 dett = str(r.get("Dettagli", "")).strip()
@@ -22,8 +17,6 @@ def mostra_tab6(max_giocate_sq):
                         kc, kt = chiave_giocata(parti[1], parti[3]), chiave_giocata(parti[2], parti[3])
                         dati_sys[kc] = dati_sys.get(kc, 0) + 1
                         dati_sys[kt] = dati_sys.get(kt, 0) + 1
-    except:
-        dati_sys = {}
 
     attivi_sys = {k: v for k, v in dati_sys.items() if v > 0}
     with st.expander(f"📋 Squadre & Esiti giocati nei SISTEMI ({len(attivi_sys)} voci)", expanded=False):
