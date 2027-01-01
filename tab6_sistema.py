@@ -12,7 +12,8 @@ def mostra_tab6(max_giocate_sq):
 
     attivi_sys = {k: v for k, v in dati_sys.items() if isinstance(v, (int, float)) and v > 0}
     with st.expander(f"📋 Squadre & Esiti giocati nei SISTEMI ({len(attivi_sys)} voci)", expanded=False):
-
+        if not attivi_sys:
+            st.caption("Nessuna giocata registrata finora nei sistemi.")
         else:
             ordinati = sorted(attivi_sys.items(), key=lambda x: x[1], reverse=True)
             righe_st = list()
@@ -34,6 +35,7 @@ def mostra_tab6(max_giocate_sq):
     q_min = c4.number_input("Quota Minima (consigliata 1.70)", min_value=1.10, value=1.70, step=0.05, key="sys_qmin")
     q_max = c5.number_input("Quota Massima (consigliata 2.20)", min_value=1.50, value=2.20, step=0.10, key="sys_qmax")
     solo_top_sys = st.checkbox("Scansiona solo Top 6 Campionati (risparmia crediti API)", value=True, key="sys_top")
+
     if st.button("🔍 Cerca Quote Vantaggiose (~1.80)", type="primary", key="btn_cerca_vb"):
         with st.spinner("Ricerca migliori quote intorno a 1.80..."):
             lista_vb, rem_u = list(), "N/D"
@@ -75,6 +77,7 @@ def mostra_tab6(max_giocate_sq):
             lista_vb.sort(key=lambda x: x["ev_num"], reverse=True)
             st.session_state["lista_vb_sys"] = lista_vb
             st.session_state["rem_sys"] = rem_u
+
     if st.session_state.get("lista_vb_sys"):
         lista_v = st.session_state["lista_vb_sys"]
         st.success(f"Trovate {len(lista_v)} Value Bet | Crediti API: {st.session_state.get('rem_sys', 'N/D')}")
@@ -157,7 +160,7 @@ def mostra_tab6(max_giocate_sq):
                     kc, kt = chiave_giocata(m["casa"], m["Esito"]), chiave_giocata(m["trasf"], m["Esito"])
                     dati_sys[kc] = dati_sys.get(kc, 0) + 1
                     dati_sys[kt] = dati_sys.get(kt, 0) + 1
-                st.session_state.storico_sistemi = dati_sys
+                st.session_state["storico_sistemi"] = dati_sys
 
                 for i_c, comb in enumerate(combinazioni, 1):
                     q_c = 1.0
@@ -178,3 +181,4 @@ def mostra_tab6(max_giocate_sq):
                 st.rerun()
         elif n_sel > 0:
             st.info("Seleziona da **3 a 7 partite** nel menu sopra per sviluppare il sistema.")
+
