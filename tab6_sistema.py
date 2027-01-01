@@ -6,14 +6,13 @@ from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, e
 
 def mostra_tab6(max_giocate_sq):
     max_g = int(max_giocate_sq) if isinstance(max_giocate_sq, (int, float)) else 3
-    if "storico_sistemi" not in st.session_state or not isinstance(st.session_state.storico_sistemi, dict):
-        st.session_state.storico_sistemi = {}
-    dati_sys = st.session_state.storico_sistemi
+    if not isinstance(st.session_state.get("storico_sistemi"), dict):
+        st.session_state["storico_sistemi"] = dict()
+    dati_sys = st.session_state["storico_sistemi"]
 
     attivi_sys = {k: v for k, v in dati_sys.items() if isinstance(v, (int, float)) and v > 0}
     with st.expander(f"📋 Squadre & Esiti giocati nei SISTEMI ({len(attivi_sys)} voci)", expanded=False):
-        if not attivi_sys:
-            st.caption("Nessuna giocata registrata finora nei sistemi.")
+
         else:
             ordinati = sorted(attivi_sys.items(), key=lambda x: x[1], reverse=True)
             righe_st = list()
