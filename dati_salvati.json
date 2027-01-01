@@ -236,12 +236,12 @@
     {
       "Data": "2026-12-31",
       "Pagina": "Schedina Manuale",
-      "Descrizione": "[Schedina Manuale] Multipla (3) Q.3.57 Q.3.57: Brentford-Crystal Palace (Over 2.5), Stockport-Burton (Over 2.5), Sunderland-Hull (Under 2.5)",
+      "Descrizione": "[Schedina Manuale] Multipla (3) Q.3.57 Q.3.57 Q.3.57: Brentford-Crystal Palace (Over 2.5), Stockport-Burton (Over 2.5), Sunderland-Hull (Under 2.5)",
       "Speso (€)": 5.0,
       "Vinto (€)": 0.0,
       "Potenziale (€)": 17.85,
       "Stato": "⏳ In corso",
-      "Dettagli": "E0^Brentford^Crystal Palace^Over 2.5^02/01 16:00~E2^Stockport^Burton^Over 2.5^~E0^Sunderland^Hull^Under 2.5^"
+      "Dettagli": "E0^Brentford^Crystal Palace^Over 2.5^02/01 16:00~E2^Stockport^Burton^Over 2.5^02/01 16:00~E0^Sunderland^Hull^Under 2.5^02/01 16:00"
     },
     {
       "Data": "2027-01-01",
