@@ -10,6 +10,7 @@ from scipy.stats import poisson
 API_KEY = "306a06e3e43603976221f0ab8f93addd"
 URL_CSV = "https://" + "www." + "football-data" + ".co.uk/mmz4281/"
 URL_API = "https://" + "api." + "the-odds-api" + ".com/v4/sports/"
+URL_GH_API = "https://" + "api." + "github" + ".com/repos/"
 GITHUB_REPO = "Tabacco70/calcio-app"
 GITHUB_FILE = "dati_salvati.json"
 
@@ -81,7 +82,7 @@ def estrai_singole_gia_giocate():
 def _leggi_github():
     token = st.secrets.get("GITHUB_TOKEN", "")
     if not token: return None, None
-    url = f"https://github.com{GITHUB_REPO}/contents/{GITHUB_FILE}"
+    url = f"{URL_GH_API}{GITHUB_REPO}/contents/{GITHUB_FILE}"
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
     try:
         res = requests.get(url, headers=headers, timeout=8)
@@ -146,7 +147,7 @@ def salva_tutto_su_url():
     token = st.secrets.get("GITHUB_TOKEN", "")
     if token:
         _, sha = _leggi_github()
-        url = f"https://github.com{GITHUB_REPO}/contents/{GITHUB_FILE}"
+        url = f"{URL_GH_API}{GITHUB_REPO}/contents/{GITHUB_FILE}"
         headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
         payload_json = json.dumps({"squadre": pulito, "spese": spese_ser}, ensure_ascii=False, indent=2)
         body = {"message": "Auto-save dati app", "content": base64.b64encode(payload_json.encode("utf-8")).decode("utf-8")}
