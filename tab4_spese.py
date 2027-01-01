@@ -131,6 +131,20 @@ def _parse_dt_partita(ora_str, anno_rif):
     except:
         return None
 
+def _schedina_ha_partita_live(r, ora_now_naive):
+    if r.get("Stato") != "⏳ In corso":
+        return False
+    dett = str(r.get("Dettagli", "")).strip()
+    for ev in dett.split("~"):
+        parti = ev.split("^")
+        if len(parti) >= 5 and parti[4]:
+            dt_obj = _parse_dt_partita(parti[4], ora_now_naive.year)
+            if dt_obj:
+                diff_min = (ora_now_naive - dt_obj).total_seconds() / 60.0
+                if 0 <= diff_min <= 125:
+                    return True
+    return False
+
 def _render_singola_schedina(idx, r, codice_to_camp):
     stato_r = r.get("Stato", "⏳ In corso")
     speso_r = float(r.get("Speso (€)", 0.0))
@@ -182,7 +196,7 @@ def _render_singola_schedina(idx, r, codice_to_camp):
         salva_tutto_su_url()
         st.rerun()
 
-    with st.expander("✏️ Modifica Importo, Squadre o Elimina"):
+    with st.expander("✏️ Modifica Importo, Squadre, Data/Ora o Elimina"):
         m_c1, m_c2, m_c3 = st.columns(3)
         nuovo_speso = m_c1.number_input("Importo Speso (€)", min_value=0.0, value=speso_r, step=0.5, key=f"sp_{idx}")
         nuovo_molt = m_c2.number_input("Moltiplicatore", min_value=1.00, value=max(1.00, molt_attuale), step=0.05, format="%.2f", key=f"ml_{idx}")
@@ -190,16 +204,18 @@ def _render_singola_schedina(idx, r, codice_to_camp):
 
         nuovi_eventi = []
         if eventi_parsed:
-            st.markdown("**Modifica Squadre / Esito (svuota il nome per rimuovere la partita):**")
+            st.markdown("**Modifica Squadre, Esito o Data/Ora (es. `04/01 18:00`):**")
             for i_ev, ev_d in enumerate(eventi_parsed):
                 st.caption(f"Partita #{i_ev+1} ({codice_to_camp.get(ev_d['code'], ev_d['code'])})")
-                ec1, ec2, ec3 = st.columns(3)
+                ec1, ec2 = st.columns(2)
                 n_casa = ec1.text_input("Casa", value=ev_d["casa"], key=f"c_{idx}_{i_ev}")
                 n_trasf = ec2.text_input("Ospite", value=ev_d["trasf"], key=f"t_{idx}_{i_ev}")
+                ec3, ec4 = st.columns(2)
                 opz_es = ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)")
                 idx_es = opz_es.index(ev_d["esito"]) if ev_d["esito"] in opz_es else 0
                 n_esito = ec3.selectbox("Esito", opz_es, index=idx_es, key=f"e_{idx}_{i_ev}")
-                nuovi_eventi.append({"code": ev_d["code"], "casa": n_casa.strip(), "trasf": n_trasf.strip(), "esito": n_esito, "ora": ev_d["ora"]})
+                n_ora = ec4.text_input("Data/Ora (GG/MM HH:MM)", value=ev_d["ora"], placeholder="Es. 04/01 18:00", key=f"o_{idx}_{i_ev}")
+                nuovi_eventi.append({"code": ev_d["code"], "casa": n_casa.strip(), "trasf": n_trasf.strip(), "esito": n_esito, "ora": n_ora.strip()})
 
         c_act1, c_act2 = st.columns(2)
         if c_act1.button("💾 Salva Modifiche", type="primary", key=f"save_all_{idx}"):
@@ -267,7 +283,7 @@ def mostra_tab4():
                 etichetta_m = f"{parti[1]} vs {parti[2]} [SALVATO: {ris_esistente[0]}-{ris_esistente[1]}]" if ris_esistente else f"{parti[1]} vs {parti[2]}"
                 tutte_le_partite_reg[etichetta_m] = (parti[1], parti[2])
                 dt_ev = parti[4] if len(parti) >= 5 else ""
-                if km not in st.session_state["risultati_manuali_match"]:
+                if km not in st.session_state["risultati_manuali_match"] and r.get("Stato") == "⏳ In corso":
                     dt_obj = _parse_dt_partita(dt_ev, ora_now_naive.year)
                     if km not in partite_crono:
                         partite_crono[km] = {"casa": parti[1], "trasf": parti[2], "ora": dt_ev, "dt": dt_obj, "esiti": set()}
@@ -284,13 +300,13 @@ def mostra_tab4():
                         stato_live = "🔴 **IN CORSO ORA**"
                     elif diff_min > 125:
                         stato_live = "🏁 **Terminata (attesa risultato)**"
-                ora_badge = f"`{pm['ora']}`" if pm["ora"] else "`Orario N/D`"
+                ora_badge = f"`{pm['ora']}`" if pm["ora"] else "`Orario N/D (impostalo in Modifica)`"
                 esiti_str = ", ".join(sorted(pm["esiti"]))
                 st.markdown(f"• {stato_live} | 🕒 {ora_badge} — **{pm['casa']} vs {pm['trasf']}** *(Giocato: `{esiti_str}`)*")
         else:
             st.caption("Nessuna partita in attesa in calendario.")
 
-    with st.expander("⚽ Inserisci, Modifica o Cancella Risultato Partita", expanded=True):
+    with st.expander("⚽ Inserisci, Modifica o Cancella Risultato Partita", expanded=False):
         if tutte_le_partite_reg:
             opz_all = sorted(tutte_le_partite_reg.keys())
             scelta_m = st.selectbox("Seleziona la partita:", opz_all, key="sel_match_all_res")
@@ -319,9 +335,7 @@ def mostra_tab4():
                 st.rerun()
 
     st.markdown("---")
-    f_col1, f_col2 = st.columns(2)
-    tipo_filtro = f_col1.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
-    solo_in_corso = f_col2.checkbox("⏳ Mostra solo schedine In corso", value=False, key="chk_solo_corso")
+    tipo_filtro = st.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
 
     lista_spese = st.session_state.registro_spese
     if lista_spese:
@@ -342,11 +356,6 @@ def mostra_tab4():
         k2.metric("Incassato", f"{tot_vinto:.2f} €")
         k3.metric("Netto", f"{netto:+.2f} €", delta=f"{netto:+.2f} €")
 
-        if solo_in_corso:
-            df_da_mostrare = df_filtrato[df_filtrato["Stato"] == "⏳ In corso"]
-        else:
-            df_da_mostrare = df_filtrato
-
         if not df_filtrato.empty:
             with st.expander("📈 Grafici Andamento Bilancio", expanded=False):
                 df_g = df_filtrato.copy()
@@ -358,12 +367,10 @@ def mostra_tab4():
                 st.caption("Confronto Speso vs Incassato per Giorno (€)")
                 st.bar_chart(df_giornaliero[["Speso (€)", "Vinto (€)"]], height=220)
 
-        st.markdown("### 📋 Le tue Schedine e Sistemi Raggruppati")
-        codice_to_camp = {v["code"]: k for k, v in CAMPIONATI.items()}
-
+        # RAGGRUPPA LE COLONNE APPARTENENTI ALLO STESSO SISTEMA
         blocchi_vis = []
         gruppo_sys = []
-        for idx, r in df_da_mostrare.iterrows():
+        for idx, r in df_filtrato.iterrows():
             desc_r = str(r.get("Descrizione", ""))
             if desc_r.startswith("[Sistema"):
                 if "Col.1]" in desc_r and gruppo_sys:
@@ -378,7 +385,43 @@ def mostra_tab4():
         if gruppo_sys:
             blocchi_vis.append(("SISTEMA", gruppo_sys))
 
+        # CLASSIFICA OGNI BLOCCO (LIVE ORA / IN ATTESA / CHIUSA)
+        blocchi_classificati = []
+        cnt_live, cnt_attesa, cnt_chiuse = 0, 0, 0
         for tipo_b, items in reversed(blocchi_vis):
+            ha_live = any(_schedina_ha_partita_live(x[1], ora_now_naive) for x in items)
+            ha_corso = any(x[1].get("Stato") == "⏳ In corso" for x in items)
+            if ha_live:
+                cat = "LIVE"
+                cnt_live += 1
+            elif ha_corso:
+                cat = "ATTESA"
+                cnt_attesa += 1
+            else:
+                cat = "CHIUSE"
+                cnt_chiuse += 1
+            blocchi_classificati.append((cat, tipo_b, items))
+
+        st.markdown("### 📋 Le tue Schedine e Sistemi Raggruppati")
+        stato_filtro_vis = st.radio(
+            "Filtra per stato:",
+            (
+                f"📋 Tutte ({len(blocchi_classificati)})",
+                f"🔴 Live ora ({cnt_live})",
+                f"⏳ Con partite in attesa ({cnt_attesa})",
+                f"🏁 Chiuse ({cnt_chiuse})"
+            ),
+            horizontal=True,
+            key="filtro_stato_schedine"
+        )
+
+        codice_to_camp = {v["code"]: k for k, v in CAMPIONATI.items()}
+
+        for cat, tipo_b, items in blocchi_classificati:
+            if stato_filtro_vis.startswith("🔴") and cat != "LIVE": continue
+            if stato_filtro_vis.startswith("⏳") and cat != "ATTESA": continue
+            if stato_filtro_vis.startswith("🏁") and cat != "CHIUSE": continue
+
             if tipo_b == "SINGOLA":
                 idx, r = items[0]
                 with st.container(border=True):
@@ -393,18 +436,5 @@ def mostra_tab4():
                 data_sys = items[0][1]["Data"]
                 titolo_sys = items[0][1]["Pagina"]
 
-                if n_corso > 0: stato_grp = f"⏳ In corso ({n_vinte} vinte, {n_perse} perse, {n_corso} in attesa)"
-                elif n_vinte > 0: stato_grp = f"✅ SISTEMA CHIUSO IN ATTIVO ({n_vinte}/{len(items)} colonne vinte)"
-                else: stato_grp = f"❌ SISTEMA PERSO (0/{len(items)} colonne)"
-
-                with st.container(border=True):
-                    st.markdown(f"### 🎯 {titolo_sys} ({len(items)} Colonne) — 📅 `{data_sys}`")
-                    st.markdown(f"**Stato:** {stato_grp}")
-                    st.markdown(f"💶 Speso Totale: **{speso_sys:.2f} €** | 💰 Incassato: **{vinto_sys:.2f} €** | 🎯 Vincita Max: **{pot_sys:.2f} €**")
-
-                    with st.expander(f"📂 Vedi / Gestisci le {len(items)} Colonne del Sistema", expanded=False):
-                        for idx_c, r_c in items:
-                            st.markdown("---")
-                            _render_singola_schedina(idx_c, r_c, codice_to_camp)
-    else:
-        st.info("Nessuna giocata salvata finora.")
+                badge_live_sys = " 🔴 **LIVE ORA**" if cat == "LIVE" else ""
+                if n_corso > 0: stato_grp = f"⏳ In corso ({n_vinte} vinte, {n_perse} perse, {n_corso} in attesa){badge_live_sys}"
