@@ -5,6 +5,7 @@ from datetime import datetime, timezone, timedelta, date
 from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate
 
 def mostra_tab6(max_giocate_sq):
+    max_g = int(max_giocate_sq) if isinstance(max_giocate_sq, (int, float)) else 3
     if "storico_sistemi" not in st.session_state or not isinstance(st.session_state.storico_sistemi, dict):
         st.session_state.storico_sistemi = {}
     dati_sys = st.session_state.storico_sistemi
@@ -18,7 +19,7 @@ def mostra_tab6(max_giocate_sq):
             righe_st = list()
             for pos, (k, v) in enumerate(ordinati, 1):
                 med = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
-                righe_st.append({"Squadra (Esito)": f"{med}{k}", "Volte": f"{v}/{max_giocate_sq}", "Stato": "🛑 BLOCCATA" if v >= max_giocate_sq else "✅ Disponibile"})
+                righe_st.append({"Squadra (Esito)": f"{med}{k}", "Volte": f"{v}/{max_g}", "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"})
             st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
 
     st.subheader("🎯 Quote Vantaggiose (Value Bet) & Sistema 3 su 4")
@@ -59,8 +60,8 @@ def mostra_tab6(max_giocate_sq):
                         for sg in ("1", "X", "2", "Over 2.5", "Under 2.5"):
                             esito_lbl = f"Segno {sg}" if sg in ("1", "X", "2") else sg
                             if (cc.lower(), tc.lower(), esito_lbl.lower()) in gia_giocate: continue
-                            if dati_sys.get(chiave_giocata(cc, esito_lbl), 0) >= max_giocate_sq: continue
-                            if dati_sys.get(chiave_giocata(tc, esito_lbl), 0) >= max_giocate_sq: continue
+                            if dati_sys.get(chiave_giocata(cc, esito_lbl), 0) >= max_g: continue
+                            if dati_sys.get(chiave_giocata(tc, esito_lbl), 0) >= max_g: continue
                             q, p = qev[sg], res[sg]
                             if q_min <= q <= q_max:
                                 ev_val = ((p / 100.0) * q - 1.0) * 100.0
