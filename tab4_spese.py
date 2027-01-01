@@ -70,6 +70,27 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
                 if hg is not None and ag is not None:
                     return _valuta_gol(hg, ag, esito)
     return "IN_CORSO", ""
+def _riapri_schedine_con_partita(chiave_m):
+    for r in st.session_state.registro_spese:
+        dett = str(r.get("Dettagli", "")).strip()
+        if not dett: continue
+        contiene = False
+        voci_coinvolte = []
+        for ev in dett.split("~"):
+            parti = ev.split("^")
+            if len(parti) >= 4:
+                voci_coinvolte.append((parti[1], parti[2], parti[3]))
+                if _chiave_match(parti[1], parti[2]) == chiave_m:
+                    contiene = True
+        if contiene and r.get("Stato") in ("✅ VINTA", "❌ PERSA"):
+            if r.get("Stato") == "❌ PERSA" and not str(r.get("Descrizione", "")).startswith("[Sistema"):
+                for c_n, t_n, es_n in voci_coinvolte:
+                    kc, kt = chiave_giocata(c_n, es_n), chiave_giocata(t_n, es_n)
+                    st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                    st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
+            r["Stato"] = "⏳ In corso"
+            r["Vinto (€)"] = 0.0
+
 def controlla_tutte_le_giocate():
     st.cache_data.clear()
     aggiornate = 0
@@ -114,7 +135,7 @@ def mostra_tab4():
                 st.success(f"Aggiornate {n_agg} giocate!")
                 st.rerun()
             else:
-                st.info("Nessuna schedina intera ancora conclusa (usa il pannello qui sotto per inserire i risultati delle partite finite).")
+                st.info("Nessuna schedina intera ancora conclusa (usa il pannello qui sotto per inserire o modificare i risultati).")
 
     partite_attive = {}
     for r in st.session_state.registro_spese:
@@ -127,7 +148,7 @@ def mostra_tab4():
                 if km not in st.session_state["risultati_manuali_match"]:
                     partite_attive[f"{parti[1]} vs {parti[2]}"] = (parti[1], parti[2])
 
-    with st.expander(f"⚽ Inserisci Risultato Partita Finita ({len(partite_attive)} in attesa)", expanded=True):
+    with st.expander(f"⚽ Inserisci o Modifica Risultato Partita ({len(partite_attive)} in attesa)", expanded=True):
         if partite_attive:
             scelta_m = st.selectbox("Scegli la partita conclusa:", sorted(partite_attive.keys()), key="sel_match_man_res")
             g_c1, g_c2 = st.columns(2)
@@ -137,10 +158,37 @@ def mostra_tab4():
                 c_sel, t_sel = partite_attive[scelta_m]
                 st.session_state["risultati_manuali_match"][_chiave_match(c_sel, t_sel)] = [int(gol_c), int(gol_t)]
                 controlla_tutte_le_giocate()
-                st.success(f"Salvato {c_sel} {int(gol_c)}-{int(gol_t)} {t_sel} e aggiornate tutte le schedine!")
+                st.success(f"Salvato {c_sel} {int(gol_c)}-{int(gol_t)} {t_sel}!")
                 st.rerun()
         else:
-            st.caption("Tutte le partite delle schedine in corso hanno già un risultato inserito.")
+            st.caption("Nessuna nuova partita in attesa.")
+
+        ris_salv = st.session_state["risultati_manuali_match"]
+        if ris_salv:
+            st.markdown("---")
+            st.markdown("**✏️ Modifica o Elimina Risultati Già Inseriti:**")
+            mappa_edit = {f"{k.split('|')[0].title()} vs {k.split('|')[1].title()} ({v[0]}-{v[1]})": k for k, v in sorted(ris_salv.items())}
+            sel_edit_lbl = st.selectbox("Seleziona risultato da correggere:", list(mappa_edit.keys()), key="sel_edit_ris_man")
+            km_edit = mappa_edit[sel_edit_lbl]
+            val_attuali = ris_salv[km_edit]
+
+            ec1, ec2 = st.columns(2)
+            nuovo_gc = ec1.number_input("Nuovi Gol Casa:", min_value=0, max_value=20, value=int(val_attuali[0]), step=1, key=f"ed_gc_{km_edit}")
+            nuovo_gt = ec2.number_input("Nuovi Gol Ospite:", min_value=0, max_value=20, value=int(val_attuali[1]), step=1, key=f"ed_gt_{km_edit}")
+
+            eb1, eb2 = st.columns(2)
+            if eb1.button("🔄 Aggiorna Risultato", key="btn_upd_ris_man"):
+                st.session_state["risultati_manuali_match"][km_edit] = [int(nuovo_gc), int(nuovo_gt)]
+                _riapri_schedine_con_partita(km_edit)
+                controlla_tutte_le_giocate()
+                st.success("Risultato corretto e schedine ricalcolate!")
+                st.rerun()
+            if eb2.button("🗑️ Elimina Risultato", key="btn_del_ris_man"):
+                del st.session_state["risultati_manuali_match"][km_edit]
+                _riapri_schedine_con_partita(km_edit)
+                controlla_tutte_le_giocate()
+                st.success("Risultato eliminato e schedine riportate in corso!")
+                st.rerun()
     st.markdown("---")
     f_col1, f_col2 = st.columns(2)
     tipo_filtro = f_col1.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
@@ -221,7 +269,7 @@ def mostra_tab4():
                 if vinto_r > 0:
                     st.success(f"💰 Incassato: **{vinto_r:.2f} €**")
 
-                b_v, b_p = st.columns(2)
+                b_v, b_p, b_c = st.columns(3)
                 if b_v.button("✅ Segna Vinta", key=f"win_{idx}"):
                     st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
                     st.session_state.registro_spese[idx]["Vinto (€)"] = float(pot_r)
@@ -229,6 +277,11 @@ def mostra_tab4():
                     st.rerun()
                 if b_p.button("❌ Segna Persa", key=f"loss_{idx}"):
                     st.session_state.registro_spese[idx]["Stato"] = "❌ PERSA"
+                    st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
+                    salva_tutto_su_url()
+                    st.rerun()
+                if b_c.button("⏳ In Corso", key=f"open_{idx}"):
+                    st.session_state.registro_spese[idx]["Stato"] = "⏳ In corso"
                     st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
                     salva_tutto_su_url()
                     st.rerun()
