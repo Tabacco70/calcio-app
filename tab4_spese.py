@@ -272,6 +272,7 @@ def mostra_tab4():
     ora_now_naive = ora_now.replace(tzinfo=None)
     partite_crono = {}
     tutte_le_partite_reg = {}
+    partite_senza_ora = {}
 
     for r in st.session_state.registro_spese:
         dett = str(r.get("Dettagli", "")).strip()
@@ -282,12 +283,14 @@ def mostra_tab4():
                 ris_esistente = st.session_state["risultati_manuali_match"].get(km)
                 etichetta_m = f"{parti[1]} vs {parti[2]} [SALVATO: {ris_esistente[0]}-{ris_esistente[1]}]" if ris_esistente else f"{parti[1]} vs {parti[2]}"
                 tutte_le_partite_reg[etichetta_m] = (parti[1], parti[2])
-                dt_ev = parti[4] if len(parti) >= 5 else ""
+                dt_ev = parti[4].strip() if len(parti) >= 5 else ""
                 if km not in st.session_state["risultati_manuali_match"] and r.get("Stato") == "⏳ In corso":
                     dt_obj = _parse_dt_partita(dt_ev, ora_now_naive.year)
                     if km not in partite_crono:
                         partite_crono[km] = {"casa": parti[1], "trasf": parti[2], "ora": dt_ev, "dt": dt_obj, "esiti": set()}
                     partite_crono[km]["esiti"].add(parti[3])
+                    if not dt_ev:
+                        partite_senza_ora[f"{parti[1]} vs {parti[2]}"] = (parti[1], parti[2])
 
     with st.expander(f"🕒 Partite Live & Prossime in Ordine Cronologico ({len(partite_crono)})", expanded=True):
         if partite_crono:
@@ -300,11 +303,41 @@ def mostra_tab4():
                         stato_live = "🔴 **IN CORSO ORA**"
                     elif diff_min > 125:
                         stato_live = "🏁 **Terminata (attesa risultato)**"
-                ora_badge = f"`{pm['ora']}`" if pm["ora"] else "`Orario N/D (impostalo in Modifica)`"
+                ora_badge = f"`{pm['ora']}`" if pm["ora"] else "`Orario N/D`"
                 esiti_str = ", ".join(sorted(pm["esiti"]))
                 st.markdown(f"• {stato_live} | 🕒 {ora_badge} — **{pm['casa']} vs {pm['trasf']}** *(Giocato: `{esiti_str}`)*")
         else:
             st.caption("Nessuna partita in attesa in calendario.")
+
+    if partite_senza_ora:
+        with st.expander(f"⚠️ Imposta Data e Ora alle Partite Senza Orario ({len(partite_senza_ora)})", expanded=True):
+            scelta_no_ora = st.selectbox("Scegli partita senza data/ora:", sorted(partite_senza_ora.keys()), key="sel_no_ora_match")
+            c_no, t_no = partite_senza_ora[scelta_no_ora]
+            km_no = _chiave_match(c_no, t_no)
+
+            col_d_no, col_t_no = st.columns(2)
+            d_no_in = col_d_no.date_input("Data partita:", value=ora_now_naive.date(), key=f"d_no_{km_no}")
+            t_no_in = col_t_no.time_input("Ora inizio:", value=datetime.strptime("15:00", "%H:%M").time(), step=900, key=f"t_no_{km_no}")
+
+            if st.button("💾 Salva Data e Ora su Tutte le Schedine", type="primary", key="btn_save_no_ora"):
+                nuova_ora_str = f"{d_no_in.strftime('%d/%m')} {t_no_in.strftime('%H:%M')}"
+                for r in st.session_state.registro_spese:
+                    dett = str(r.get("Dettagli", "")).strip()
+                    if not dett: continue
+                    nuovi_ev_str = []
+                    modificato = False
+                    for ev in dett.split("~"):
+                        parti = ev.split("^")
+                        if len(parti) >= 4 and _chiave_match(parti[1], parti[2]) == km_no:
+                            nuovi_ev_str.append(f"{parti[0]}^{parti[1]}^{parti[2]}^{parti[3]}^{nuova_ora_str}")
+                            modificato = True
+                        else:
+                            nuovi_ev_str.append(ev)
+                    if modificato:
+                        r["Dettagli"] = "~".join(nuovi_ev_str)
+                salva_tutto_su_url()
+                st.success(f"Orario `{nuova_ora_str}` salvato su tutte le schedine con {c_no} vs {t_no}!")
+                st.rerun()
 
     with st.expander("⚽ Inserisci, Modifica o Cancella Risultato Partita", expanded=False):
         if tutte_le_partite_reg:
