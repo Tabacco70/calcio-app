@@ -376,6 +376,46 @@
       "Potenziale (€)": 36.71,
       "Stato": "⏳ In corso",
       "Dettagli": "F1^Le Mans^Lyon^Under 2.5^03/01 15:00~F1^Monaco^Nice^Under 2.5^02/01 21:00~I1^Parma^Napoli^Under 2.5^03/01 18:00~I1^Udinese^Atalanta^Segno 2^03/01 15:00~F1^Lorient^Auxerre^Over 2.5^02/01 21:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 3/4",
+      "Descrizione": "[Sistema 3/4 Col.1] Q.5.99: Eldense-Ceuta (Over 2.5), Valladolid-Burgos (Segno 1), Girona-Sabadell (Segno 1)",
+      "Speso (€)": 1.25,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 7.49,
+      "Stato": "⏳ In corso",
+      "Dettagli": "SP2^Eldense^Ceuta^Over 2.5^04/01 21:00~SP2^Valladolid^Burgos^Segno 1^02/01 18:30~SP2^Girona^Sabadell^Segno 1^02/01 16:15"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 3/4",
+      "Descrizione": "[Sistema 3/4 Col.2] Q.6.16: Eldense-Ceuta (Over 2.5), Valladolid-Burgos (Segno 1), Plymouth-Luton (Segno 2)",
+      "Speso (€)": 1.25,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 7.69,
+      "Stato": "⏳ In corso",
+      "Dettagli": "SP2^Eldense^Ceuta^Over 2.5^04/01 21:00~SP2^Valladolid^Burgos^Segno 1^02/01 18:30~E2^Plymouth^Luton^Segno 2^02/01 16:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 3/4",
+      "Descrizione": "[Sistema 3/4 Col.3] Q.6.33: Eldense-Ceuta (Over 2.5), Girona-Sabadell (Segno 1), Plymouth-Luton (Segno 2)",
+      "Speso (€)": 1.25,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 7.91,
+      "Stato": "⏳ In corso",
+      "Dettagli": "SP2^Eldense^Ceuta^Over 2.5^04/01 21:00~SP2^Girona^Sabadell^Segno 1^02/01 16:15~E2^Plymouth^Luton^Segno 2^02/01 16:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 3/4",
+      "Descrizione": "[Sistema 3/4 Col.4] Q.6.33: Valladolid-Burgos (Segno 1), Girona-Sabadell (Segno 1), Plymouth-Luton (Segno 2)",
+      "Speso (€)": 1.25,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 7.91,
+      "Stato": "⏳ In corso",
+      "Dettagli": "SP2^Valladolid^Burgos^Segno 1^02/01 18:30~SP2^Girona^Sabadell^Segno 1^02/01 16:15~E2^Plymouth^Luton^Segno 2^02/01 16:00"
     }
   ]
 }
