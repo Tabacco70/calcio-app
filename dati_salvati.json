@@ -242,6 +242,66 @@
       "Potenziale (€)": 8.37,
       "Stato": "⏳ In corso",
       "Dettagli": "SP1^Levante^Valencia^Over 2.5^02/01 16:15~P1^Sp Lisbon^Santa Clara^Under 2.5^02/01 21:30~SP2^Valladolid^Burgos^Over 2.5^02/01 18:30"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 5/6",
+      "Descrizione": "[Sistema 5/6 Col.1] Q.32.12: Torino-Venezia (Under 2.5), Le Mans-Lyon (Under 2.5), Monaco-Nice (Under 2.5), Parma-Napoli (Under 2.5), Udinese-Atalanta (Segno 2)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 32.12,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Torino^Venezia^Under 2.5^02/01 15:00~F1^Le Mans^Lyon^Under 2.5^03/01 15:00~F1^Monaco^Nice^Under 2.5^02/01 21:00~I1^Parma^Napoli^Under 2.5^03/01 18:00~I1^Udinese^Atalanta^Segno 2^03/01 15:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 5/6",
+      "Descrizione": "[Sistema 5/6 Col.2] Q.31.34: Torino-Venezia (Under 2.5), Le Mans-Lyon (Under 2.5), Monaco-Nice (Under 2.5), Parma-Napoli (Under 2.5), Lorient-Auxerre (Over 2.5)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 31.34,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Torino^Venezia^Under 2.5^02/01 15:00~F1^Le Mans^Lyon^Under 2.5^03/01 15:00~F1^Monaco^Nice^Under 2.5^02/01 21:00~I1^Parma^Napoli^Under 2.5^03/01 18:00~F1^Lorient^Auxerre^Over 2.5^02/01 21:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 5/6",
+      "Descrizione": "[Sistema 5/6 Col.3] Q.29.20: Torino-Venezia (Under 2.5), Le Mans-Lyon (Under 2.5), Monaco-Nice (Under 2.5), Udinese-Atalanta (Segno 2), Lorient-Auxerre (Over 2.5)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 29.2,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Torino^Venezia^Under 2.5^02/01 15:00~F1^Le Mans^Lyon^Under 2.5^03/01 15:00~F1^Monaco^Nice^Under 2.5^02/01 21:00~I1^Udinese^Atalanta^Segno 2^03/01 15:00~F1^Lorient^Auxerre^Over 2.5^02/01 21:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 5/6",
+      "Descrizione": "[Sistema 5/6 Col.4] Q.29.20: Torino-Venezia (Under 2.5), Le Mans-Lyon (Under 2.5), Parma-Napoli (Under 2.5), Udinese-Atalanta (Segno 2), Lorient-Auxerre (Over 2.5)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 29.2,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Torino^Venezia^Under 2.5^02/01 15:00~F1^Le Mans^Lyon^Under 2.5^03/01 15:00~I1^Parma^Napoli^Under 2.5^03/01 18:00~I1^Udinese^Atalanta^Segno 2^03/01 15:00~F1^Lorient^Auxerre^Over 2.5^02/01 21:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 5/6",
+      "Descrizione": "[Sistema 5/6 Col.5] Q.34.73: Torino-Venezia (Under 2.5), Monaco-Nice (Under 2.5), Parma-Napoli (Under 2.5), Udinese-Atalanta (Segno 2), Lorient-Auxerre (Over 2.5)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 34.73,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Torino^Venezia^Under 2.5^02/01 15:00~F1^Monaco^Nice^Under 2.5^02/01 21:00~I1^Parma^Napoli^Under 2.5^03/01 18:00~I1^Udinese^Atalanta^Segno 2^03/01 15:00~F1^Lorient^Auxerre^Over 2.5^02/01 21:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 5/6",
+      "Descrizione": "[Sistema 5/6 Col.6] Q.36.71: Le Mans-Lyon (Under 2.5), Monaco-Nice (Under 2.5), Parma-Napoli (Under 2.5), Udinese-Atalanta (Segno 2), Lorient-Auxerre (Over 2.5)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 36.71,
+      "Stato": "⏳ In corso",
+      "Dettagli": "F1^Le Mans^Lyon^Under 2.5^03/01 15:00~F1^Monaco^Nice^Under 2.5^02/01 21:00~I1^Parma^Napoli^Under 2.5^03/01 18:00~I1^Udinese^Atalanta^Segno 2^03/01 15:00~F1^Lorient^Auxerre^Over 2.5^02/01 21:00"
     }
   ]
 }
