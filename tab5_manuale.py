@@ -1,5 +1,5 @@
 import streamlit as st
-from datetime import datetime, timezone, timedelta, date
+from datetime import datetime, timezone, timedelta, date, time
 from motore import CAMPIONATI, norm, carica_dati, scarica_quote, estrai_q, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata, verifica_schedina_esistente
 
 def _mappa_partite_man(dati_o, sqs):
@@ -22,7 +22,7 @@ def _mappa_partite_man(dati_o, sqs):
 def mostra_tab5(max_giocate_sq):
     mostra_riepilogo_giocate(max_giocate_sq)
     st.subheader("✍️ Inserisci Schedina Giocata Manualmente")
-    st.caption("Seleziona campionati e squadre: la prima partita in calendario e le quote vengono proposte in automatico.")
+    st.caption("Se data, ora e quota non vengono trovate in automatico, puoi inserirle tu liberamente.")
 
     if "eventi_manuali" not in st.session_state:
         st.session_state.eventi_manuali = []
@@ -62,8 +62,7 @@ def mostra_tab5(max_giocate_sq):
             sq_casa = c1.text_input("Squadra Casa:", key="man_c_txt")
             sq_trasf = c2.text_input("Squadra Ospite:", key="man_t_txt")
 
-        # Cerca data, ora e quote reali della partita selezionata
-        ora_auto = ""
+        dt_trovato = None
         qb_man = {"1": 1.80, "X": 3.20, "2": 2.50, "Over 2.5": 1.85, "Under 2.5": 1.85, "Gol (GG)": 1.80, "NoGol (NG)": 1.80}
         for c_p, t_p, ev in partite_disp:
             if c_p == sq_casa and t_p == sq_trasf:
@@ -72,14 +71,23 @@ def mostra_tab5(max_giocate_sq):
                     if q_estratte.get(k_q, 0.0) > 1.0:
                         qb_man[k_q] = q_estratte[k_q]
                 try:
-                    dt_it = datetime.fromisoformat(ev.get('commence_time', '').replace("Z", "+00:00")) + timedelta(hours=1)
-                    ora_auto = dt_it.strftime("%d/%m %H:%M")
+                    dt_trovato = datetime.fromisoformat(ev.get('commence_time', '').replace("Z", "+00:00")) + timedelta(hours=1)
                 except:
                     pass
                 break
 
-        if ora_auto:
-            st.caption(f"📅 Partita in calendario: **{sq_casa} vs {sq_trasf}** — 🕒 `{ora_auto}`")
+        dt_default = dt_trovato.date() if dt_trovato else (datetime.now(timezone.utc) + timedelta(hours=1)).date()
+        ora_default = dt_trovato.time().replace(second=0, microsecond=0) if dt_trovato else time(15, 0)
+
+        if dt_trovato:
+            st.caption(f"✅ Orario trovato in automatico: `{dt_trovato.strftime('%d/%m %H:%M')}` (puoi modificarlo sotto)")
+        else:
+            st.caption("⚠️ Orario non trovato nei feed: seleziona Data e Ora della partita qui sotto")
+
+        dt_col1, dt_col2 = st.columns(2)
+        data_m_in = dt_col1.date_input("Data partita:", value=dt_default, key=f"man_dt_{code_sel}_{sq_casa}_{sq_trasf}")
+        ora_m_in = dt_col2.time_input("Ora inizio:", value=ora_default, step=900, key=f"man_tm_{code_sel}_{sq_casa}_{sq_trasf}")
+        ora_finale_str = f"{data_m_in.strftime('%d/%m')} {ora_m_in.strftime('%H:%M')}"
 
         c3, c4 = st.columns(2)
         esito_sel = c3.selectbox("Esito giocato:", ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"), key=f"man_es_{code_sel}_{sq_casa}_{sq_trasf}")
@@ -96,7 +104,7 @@ def mostra_tab5(max_giocate_sq):
                     "trasf": sq_trasf,
                     "esito": esito_sel,
                     "quota": float(quota_ev),
-                    "ora": ora_auto
+                    "ora": ora_finale_str
                 })
                 st.rerun()
             else:
@@ -148,4 +156,3 @@ def mostra_tab5(max_giocate_sq):
             st.session_state.eventi_manuali = []
             st.success("Schedina manuale salvata!")
             st.rerun()
-
