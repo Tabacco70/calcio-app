@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import requests
 from datetime import datetime, timezone, timedelta, date
-from motore import URL_API, CAMPIONATI, norm, carica_dati, salva_tutto_su_url, chiave_giocata, get_chiave_api_attiva
+from motore import URL_API, CAMPIONATI, norm, carica_dati, salva_tutto_su_url, chiave_giocata, get_chiave_api_attiva, _leggi_github
 
 COPPE_EXTRA = ("soccer_fa_cup", "soccer_england_efl_cup", "soccer_spain_copa_del_rey", "soccer_italy_coppa_italia", "soccer_uefa_champs_league", "soccer_uefa_europa_league")
 
@@ -239,7 +239,8 @@ def _render_singola_schedina(idx, r, codice_to_camp):
             st.rerun()
 def mostra_tab4():
     if "risultati_manuali_match" not in st.session_state or not isinstance(st.session_state.risultati_manuali_match, dict):
-        st.session_state["risultati_manuali_match"] = {}
+        dati_gh, _ = _leggi_github()
+        st.session_state["risultati_manuali_match"] = (dati_gh.get("risultati_manuali") if dati_gh and isinstance(dati_gh.get("risultati_manuali"), dict) else {})
 
     st.subheader("💶 Registro Spese, Live & Verifica Risultati")
     if st.button("🔄 Verifica Risultati Concluse (CSV + API)", type="primary"):
@@ -262,7 +263,9 @@ def mostra_tab4():
             parti = ev.split("^")
             if len(parti) >= 4:
                 km = _chiave_match(parti[1], parti[2])
-                tutte_le_partite_reg[f"{parti[1]} vs {parti[2]}"] = (parti[1], parti[2])
+                ris_esistente = st.session_state["risultati_manuali_match"].get(km)
+                etichetta_m = f"{parti[1]} vs {parti[2]} [SALVATO: {ris_esistente[0]}-{ris_esistente[1]}]" if ris_esistente else f"{parti[1]} vs {parti[2]}"
+                tutte_le_partite_reg[etichetta_m] = (parti[1], parti[2])
                 dt_ev = parti[4] if len(parti) >= 5 else ""
                 if km not in st.session_state["risultati_manuali_match"]:
                     dt_obj = _parse_dt_partita(dt_ev, ora_now_naive.year)
@@ -290,47 +293,29 @@ def mostra_tab4():
     with st.expander("⚽ Inserisci, Modifica o Cancella Risultato Partita", expanded=True):
         if tutte_le_partite_reg:
             opz_all = sorted(tutte_le_partite_reg.keys())
-            scelta_m = st.selectbox("1. Inserisci nuovo risultato:", opz_all, key="sel_match_all_res")
+            scelta_m = st.selectbox("Seleziona la partita:", opz_all, key="sel_match_all_res")
             c_sel, t_sel = tutte_le_partite_reg[scelta_m]
             km_sel = _chiave_match(c_sel, t_sel)
+            ris_att = st.session_state["risultati_manuali_match"].get(km_sel, [1, 0])
 
             g_c1, g_c2 = st.columns(2)
-            gol_c = g_c1.number_input("Gol Casa:", min_value=0, max_value=20, value=1, step=1, key=f"gc_new_{km_sel}")
-            gol_t = g_c2.number_input("Gol Ospite:", min_value=0, max_value=20, value=0, step=1, key=f"gt_new_{km_sel}")
+            gol_c = g_c1.number_input("Gol Casa:", min_value=0, max_value=20, value=int(ris_att[0]), step=1, key=f"gc_new_{km_sel}")
+            gol_t = g_c2.number_input("Gol Ospite:", min_value=0, max_value=20, value=int(ris_att[1]), step=1, key=f"gt_new_{km_sel}")
 
-            if st.button("💾 Salva Risultato", type="primary", key="btn_save_all_res"):
+            b_res1, b_res2 = st.columns(2)
+            if b_res1.button("💾 Salva / Aggiorna Risultato", type="primary", key="btn_save_all_res"):
                 st.session_state["risultati_manuali_match"][km_sel] = [int(gol_c), int(gol_t)]
                 _riapri_schedine_con_partita(km_sel)
                 controlla_tutte_le_giocate()
                 st.success(f"Salvato {c_sel} {int(gol_c)}-{int(gol_t)} {t_sel}!")
                 st.rerun()
 
-        ris_salvati = st.session_state.get("risultati_manuali_match") or {}
-        if ris_salvati:
-            st.markdown("---")
-            st.markdown("**2. Risultati Già Inseriti (Correggi o Cancella):**")
-            mappa_salv = {f"{k.split('|')[0].title()} vs {k.split('|')[1].title()} ({v[0]}-{v[1]})": k for k, v in sorted(ris_salvati.items())}
-            sel_salv_lbl = st.selectbox("Seleziona risultato salvato:", list(mappa_salv.keys()), key="sel_ris_salv_edit")
-            km_edit = mappa_salv[sel_salv_lbl]
-            v_att = ris_salvati[km_edit]
-
-            ec1, ec2 = st.columns(2)
-            ed_gc = ec1.number_input("Gol Casa:", min_value=0, max_value=20, value=int(v_att[0]), step=1, key=f"ed_gc_{km_edit}")
-            ed_gt = ec2.number_input("Gol Ospite:", min_value=0, max_value=20, value=int(v_att[1]), step=1, key=f"ed_gt_{km_edit}")
-
-            b_res1, b_res2 = st.columns(2)
-            if b_res1.button("🔄 Aggiorna Gol", key="btn_upd_salv_res"):
-                st.session_state["risultati_manuali_match"][km_edit] = [int(ed_gc), int(ed_gt)]
-                _riapri_schedine_con_partita(km_edit)
-                controlla_tutte_le_giocate()
-                st.success("Risultato aggiornato!")
-                st.rerun()
-
-            if b_res2.button("🗑️ Cancella Risultato", key="btn_del_salv_res"):
-                del st.session_state["risultati_manuali_match"][km_edit]
-                _riapri_schedine_con_partita(km_edit)
-                controlla_tutte_le_giocate()
-                st.success("Risultato cancellato e partita rimessa in attesa!")
+            if b_res2.button("🗑️ Cancella Risultato / Riapri", key="btn_del_salv_res"):
+                if km_sel in st.session_state["risultati_manuali_match"]:
+                    del st.session_state["risultati_manuali_match"][km_sel]
+                _riapri_schedine_con_partita(km_sel)
+                salva_tutto_su_url()
+                st.success(f"Risultato di {c_sel} vs {t_sel} cancellato e schedine riaperte!")
                 st.rerun()
 
     st.markdown("---")
@@ -417,3 +402,9 @@ def mostra_tab4():
                     st.markdown(f"**Stato:** {stato_grp}")
                     st.markdown(f"💶 Speso Totale: **{speso_sys:.2f} €** | 💰 Incassato: **{vinto_sys:.2f} €** | 🎯 Vincita Max: **{pot_sys:.2f} €**")
 
+                    with st.expander(f"📂 Vedi / Gestisci le {len(items)} Colonne del Sistema", expanded=False):
+                        for idx_c, r_c in items:
+                            st.markdown("---")
+                            _render_singola_schedina(idx_c, r_c, codice_to_camp)
+    else:
+        st.info("Nessuna giocata salvata finora.")
