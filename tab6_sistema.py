@@ -11,10 +11,10 @@ def mostra_tab6(max_giocate_sq):
     st.caption("Sistemi 3 su 4 (1 errore) con quote vicine a 1.80: basta indovinare 3 partite su 4 per ripagare il sistema.")
 
     oggi = (datetime.now(timezone.utc) + timedelta(hours=1)).date()
-    c1, c2, c3 = st.columns(3)
+    c1, c2 = st.columns(2)
     d_da = c1.date_input("Dal giorno", value=oggi, key="sys_da")
     d_a = c2.date_input("Al giorno", value=oggi + timedelta(days=7), key="sys_a")
-    min_ev = c3.slider("Vantaggio Minimo (EV %)", 1, 30, 5, 1)
+    min_ev = st.slider("Vantaggio Minimo (EV %)", 1, 30, 5, 1)
 
     c4, c5 = st.columns(2)
     q_min = c4.number_input("Quota Minima", min_value=1.10, value=1.70, step=0.05, key="sys_qmin")
