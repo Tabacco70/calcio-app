@@ -202,6 +202,46 @@
       "Potenziale (€)": 17.85,
       "Stato": "⏳ In corso",
       "Dettagli": "E0^Brentford^Crystal Palace^Over 2.5^~E2^Stockport^Burton^Over 2.5^~E0^Sunderland^Hull^Under 2.5^"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 3/4",
+      "Descrizione": "[Sistema 3/4 Col.1] Q.8.79: Fiorentina-Lazio (Segno 2), Levante-Valencia (Over 2.5), Sp Lisbon-Santa Clara (Under 2.5)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 8.79,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Fiorentina^Lazio^Segno 2^02/01 15:00~SP1^Levante^Valencia^Over 2.5^02/01 16:15~P1^Sp Lisbon^Santa Clara^Under 2.5^02/01 21:30"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 3/4",
+      "Descrizione": "[Sistema 3/4 Col.2] Q.7.80: Fiorentina-Lazio (Segno 2), Levante-Valencia (Over 2.5), Valladolid-Burgos (Over 2.5)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 7.8,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Fiorentina^Lazio^Segno 2^02/01 15:00~SP1^Levante^Valencia^Over 2.5^02/01 16:15~SP2^Valladolid^Burgos^Over 2.5^02/01 18:30"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 3/4",
+      "Descrizione": "[Sistema 3/4 Col.3] Q.8.79: Fiorentina-Lazio (Segno 2), Sp Lisbon-Santa Clara (Under 2.5), Valladolid-Burgos (Over 2.5)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 8.79,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Fiorentina^Lazio^Segno 2^02/01 15:00~P1^Sp Lisbon^Santa Clara^Under 2.5^02/01 21:30~SP2^Valladolid^Burgos^Over 2.5^02/01 18:30"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Sistema 3/4",
+      "Descrizione": "[Sistema 3/4 Col.4] Q.8.37: Levante-Valencia (Over 2.5), Sp Lisbon-Santa Clara (Under 2.5), Valladolid-Burgos (Over 2.5)",
+      "Speso (€)": 1.0,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 8.37,
+      "Stato": "⏳ In corso",
+      "Dettagli": "SP1^Levante^Valencia^Over 2.5^02/01 16:15~P1^Sp Lisbon^Santa Clara^Under 2.5^02/01 21:30~SP2^Valladolid^Burgos^Over 2.5^02/01 18:30"
     }
   ]
 }
