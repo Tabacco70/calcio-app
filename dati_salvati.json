@@ -141,7 +141,11 @@
     "Paris FC (Over 2.5)": 1,
     "Le Havre (Over 2.5)": 1,
     "Plymouth (Over 2.5)": 1,
-    "Luton (Over 2.5)": 1
+    "Luton (Over 2.5)": 1,
+    "Sociedad (Segno 1)": 1,
+    "Osasuna (Segno 1)": 1,
+    "Lens (Segno 2)": 1,
+    "Paris SG (Segno 2)": 1
   },
   "risultati_manuali": {
     "bristol city|west ham": [
@@ -446,6 +450,16 @@
       "Potenziale (€)": 25.18,
       "Stato": "⏳ In corso",
       "Dettagli": "F1^Paris FC^Le Havre^Over 2.5^03/01 17:15~E2^Plymouth^Luton^Over 2.5^02/01 16:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Multipla Auto",
+      "Descrizione": "[Multipla Auto] Q.2.59: Sociedad-Osasuna (Segno 1), Lens-Paris SG (Segno 2)",
+      "Speso (€)": 11.06,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 28.67,
+      "Stato": "⏳ In corso",
+      "Dettagli": "SP1^Sociedad^Osasuna^Segno 1^02/01 18:30~F1^Lens^Paris SG^Segno 2^03/01 20:45"
     }
   ]
 }
