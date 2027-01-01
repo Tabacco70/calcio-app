@@ -6,6 +6,9 @@ from motore import API_KEY, URL_API, CAMPIONATI, norm, carica_dati, salva_tutto_
 
 COPPE_EXTRA = ("soccer_fa_cup", "soccer_england_efl_cup", "soccer_spain_copa_del_rey", "soccer_italy_coppa_italia", "soccer_uefa_champs_league", "soccer_uefa_europa_league")
 
+def _chiave_match(casa, trasf):
+    return f"{casa.strip().lower()}|{trasf.strip().lower()}"
+
 @st.cache_data(ttl=1800)
 def _scarica_risultati_api(sport_key):
     try:
@@ -29,6 +32,14 @@ def _valuta_gol(hg, ag, esito):
     return ("VINTA" if ok else "PERSA"), f"{hg}-{ag}"
 
 def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
+    # 1. Controlla prima nei risultati inseriti manualmente dall'utente
+    ris_man = st.session_state.get("risultati_manuali_match") or {}
+    km = _chiave_match(casa, trasf)
+    if km in ris_man:
+        hg, ag = ris_man[km]
+        return _valuta_gol(int(hg), int(ag), esito)
+
+    # 2. Controlla nei CSV dei campionati
     codici_da_provare = [code_camp] + [v["code"] for v in CAMPIONATI.values() if v["code"] != code_camp]
     for cd in codici_da_provare:
         df = carica_dati(cd)
@@ -45,6 +56,7 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
                     pass
             return _valuta_gol(int(riga['FTHG']), int(riga['FTAG']), esito)
 
+    # 3. Controlla API scores recenti
     keys_api = [v["odds"] for v in CAMPIONATI.values() if v["code"] == code_camp] + list(COPPE_EXTRA) + [v["odds"] for v in CAMPIONATI.values()]
     nc, nt = norm(casa), norm(trasf)
     for sk in dict.fromkeys(keys_api):
@@ -92,7 +104,11 @@ def controlla_tutte_le_giocate():
             aggiornate += 1
     salva_tutto_su_url()
     return aggiornate
+
 def mostra_tab4():
+    if "risultati_manuali_match" not in st.session_state or not isinstance(st.session_state.risultati_manuali_match, dict):
+        st.session_state["risultati_manuali_match"] = {}
+
     st.subheader("💶 Registro Spese & Verifica Risultati")
     if st.button("🔄 Verifica Risultati Concluse (CSV + API)", type="primary"):
         with st.spinner("Controllo risultati ufficiali su campionati, coppe e API..."):
@@ -101,7 +117,34 @@ def mostra_tab4():
                 st.success(f"Aggiornate {n_agg} giocate!")
                 st.rerun()
             else:
-                st.info("Nessuna schedina intera ancora conclusa (controlla lo stato delle singole partite qui sotto).")
+                st.info("Nessuna schedina intera ancora conclusa (usa il pannello qui sotto per inserire i risultati delle partite finite).")
+
+    # PANNELLO INSERIMENTO RISULTATO UNICO PER AGGIORNARE TUTTE LE SCHEDINE
+    partite_attive = {}
+    for r in st.session_state.registro_spese:
+        if r.get("Stato") in ("✅ VINTA", "❌ PERSA"): continue
+        dett = str(r.get("Dettagli", "")).strip()
+        for ev in dett.split("~"):
+            parti = ev.split("^")
+            if len(parti) >= 4:
+                km = _chiave_match(parti[1], parti[2])
+                if km not in st.session_state["risultati_manuali_match"]:
+                    partite_attive[f"{parti[1]} vs {parti[2]}"] = (parti[1], parti[2])
+
+    with st.expander(f"⚽ Inserisci Risultato Partita Finita ({len(partite_attive)} in attesa)", expanded=True):
+        if partite_attive:
+            scelta_m = st.selectbox("Scegli la partita conclusa:", list(partite_attive.keys()), key="sel_match_man_res")
+            g_c1, g_c2 = st.columns(2)
+            gol_c = g_c1.number_input("Gol Casa:", min_value=0, max_value=20, value=1, step=1, key="gol_c_man")
+            gol_t = g_c2.number_input("Gol Ospite:", min_value=0, max_value=20, value=0, step=1, key="gol_t_man")
+            if st.button("💾 Applica Risultato a Tutte le Schedine", type="primary", key="btn_applica_ris"):
+                c_sel, t_sel = partite_attive[scelta_m]
+                st.session_state["risultati_manuali_match"][_chiave_match(c_sel, t_sel)] = [int(gol_c), int(gol_t)]
+                controlla_tutte_le_giocate()
+                st.success(f"Salvato {c_sel} {int(gol_c)}-{int(gol_t)} {t_sel} e aggiornate tutte le schedine!")
+                st.rerun()
+        else:
+            st.caption("Tutte le partite delle schedine in corso hanno già un risultato inserito.")
 
     st.markdown("---")
     tipo_filtro = st.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
@@ -220,25 +263,3 @@ def mostra_tab4():
                         dett_agg, nomi_agg = [], []
                         for new_ev in nuovi_eventi:
                             if new_ev["casa"] and new_ev["trasf"]:
-                                if not str(r.get("Descrizione", "")).startswith("[Sistema"):
-                                    kc_new, kt_new = chiave_giocata(new_ev["casa"], new_ev["esito"]), chiave_giocata(new_ev["trasf"], new_ev["esito"])
-                                    st.session_state.storico_squadre[kc_new] = st.session_state.storico_squadre.get(kc_new, 0) + 1
-                                    st.session_state.storico_squadre[kt_new] = st.session_state.storico_squadre.get(kt_new, 0) + 1
-                                dett_agg.append(f"{new_ev['code']}^{new_ev['casa']}^{new_ev['trasf']}^{new_ev['esito']}^{new_ev['ora']}")
-                                nomi_agg.append(f"{new_ev['casa']}-{new_ev['trasf']} ({new_ev['esito']})")
-
-                        nuovo_pot = round(nuovo_speso * nuovo_molt, 2)
-                        st.session_state.registro_spese[idx]["Speso (€)"] = float(nuovo_speso)
-                        st.session_state.registro_spese[idx]["Potenziale (€)"] = float(nuovo_pot)
-                        st.session_state.registro_spese[idx]["Vinto (€)"] = float(nuovo_vinto)
-                        if nuovo_vinto > 0:
-                            st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
-                        if dett_agg:
-                            st.session_state.registro_spese[idx]["Dettagli"] = "~".join(dett_agg)
-                            st.session_state.registro_spese[idx]["Descrizione"] = f"{origine} Q.{nuovo_molt:.2f}: {', '.join(nomi_agg)}"
-
-                        salva_tutto_su_url()
-                        st.success("Schedina aggiornata!")
-                        st.rerun()
-    else:
-        st.info("Nessuna giocata salvata finora.")
