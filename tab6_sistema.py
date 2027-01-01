@@ -8,7 +8,7 @@ def mostra_tab6(max_giocate_sq):
     max_g = 3
     try:
         max_g = int(max_giocate_sq)
-    except Exception:
+    except:
         max_g = 3
 
     dati_sys = {}
@@ -22,7 +22,7 @@ def mostra_tab6(max_giocate_sq):
                         kc, kt = chiave_giocata(parti[1], parti[3]), chiave_giocata(parti[2], parti[3])
                         dati_sys[kc] = dati_sys.get(kc, 0) + 1
                         dati_sys[kt] = dati_sys.get(kt, 0) + 1
-    except Exception:
+    except:
         dati_sys = {}
 
     attivi_sys = {k: v for k, v in dati_sys.items() if v > 0}
@@ -31,7 +31,7 @@ def mostra_tab6(max_giocate_sq):
             st.caption("Nessuna giocata registrata finora nei sistemi.")
         else:
             ordinati = sorted(attivi_sys.items(), key=lambda x: x[1], reverse=True)
-            righe_st = list()
+            righe_st = []
             for pos, (k, v) in enumerate(ordinati, 1):
                 med = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
                 righe_st.append({"Squadra (Esito)": f"{med}{k}", "Volte": f"{v}/{max_g}", "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"})
@@ -52,7 +52,7 @@ def mostra_tab6(max_giocate_sq):
     solo_top_sys = st.checkbox("Scansiona solo Top 6 Campionati (risparmia crediti API)", value=True, key="sys_top")
     if st.button("🔍 Cerca Quote Vantaggiose (~1.80)", type="primary", key="btn_cerca_vb"):
         with st.spinner("Ricerca migliori quote intorno a 1.80..."):
-            lista_vb, rem_u = list(), "N/D"
+            lista_vb, rem_u = [], "N/D"
             gia_giocate = estrai_singole_gia_giocate()
             for nc, inf in CAMPIONATI.items():
                 if solo_top_sys and not inf["top"]: continue
@@ -66,7 +66,7 @@ def mostra_tab6(max_giocate_sq):
                         dt_it = datetime.fromisoformat(ev.get('commence_time', '').replace("Z", "+00:00")) + timedelta(hours=1)
                         if dt_it < datetime.now(timezone.utc) + timedelta(hours=1) or not (d_da <= dt_it.date() <= d_a): continue
                         d_ora = dt_it.strftime("%d/%m %H:%M")
-                    except Exception: continue
+                    except: continue
                     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
                     cc = next((s for s in sqs if norm(s) in ha or ha in norm(s)), None)
                     tc = next((s for s in sqs if norm(s) in aa or aa in norm(s)), None)
@@ -100,7 +100,7 @@ def mostra_tab6(max_giocate_sq):
             st.dataframe(df_vis[["Partita", "Esito", "Quota", "Vantaggio", "Tua Prob.", "Campionato", "Data"]], hide_index=True, use_container_width=True)
 
         mappa_vb = {item["Etichetta"]: item for item in lista_v}
-        opzioni_vb = list(mappa_vb.keys())
+        opzioni_vb = [k for k in mappa_vb.keys()]
         default_sel = opzioni_vb[:4] if len(opzioni_vb) >= 4 else opzioni_vb
 
         st.markdown("### 1️⃣ Seleziona le Partite per il Sistema (Consigliate: 4)")
@@ -109,7 +109,7 @@ def mostra_tab6(max_giocate_sq):
         n_sel = len(selezionate_lbl)
         if 3 <= n_sel <= 7:
             st.markdown("### 2️⃣ Modifica Quote Sisal ed Esiti Selezionati")
-            righe_scelte = list()
+            righe_scelte = []
             opz_esiti = ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)")
 
             for i_s, lbl in enumerate(selezionate_lbl):
@@ -125,16 +125,16 @@ def mostra_tab6(max_giocate_sq):
             q_media_sel = round(sum(x["Quota"] for x in righe_scelte) / n_sel, 2)
             st.markdown(f"### 3️⃣ Sviluppo Sistema (Quota media selezionata: **`{q_media_sel:.2f}`**)")
             s_col1, s_col2 = st.columns(2)
-            opz_err = list(range(1, n_sel - 1)) if n_sel == 3 else list(range(1, n_sel))
+            opz_err = [x for x in range(1, n_sel - 1)] if n_sel == 3 else [x for x in range(1, n_sel)]
             errori_ammessi = s_col1.selectbox("Errori ammessi:", opz_err, index=0, format_func=lambda x: f"{x} {'errore' if x == 1 else 'errori'} ({n_sel - x} su {n_sel})", key="err_sys")
             imp_colonna = s_col2.number_input("Puntata per colonna (€):", min_value=0.5, value=1.0, step=0.5, key="imp_col_sys")
 
             k_comb = n_sel - errori_ammessi
-            combinazioni = list(combinations(righe_scelte, k_comb))
+            combinazioni = [c for c in combinations(righe_scelte, k_comb)]
             n_colonne = len(combinazioni)
             spesa_totale = round(n_colonne * imp_colonna, 2)
 
-            vincite_colonne, quote_colonne = list(), list()
+            vincite_colonne, quote_colonne = [], []
             for comb in combinazioni:
                 q_c = 1.0
                 for m in comb: q_c *= m["Quota"]
@@ -160,7 +160,7 @@ def mostra_tab6(max_giocate_sq):
             with st.expander(f"📄 Visualizza le {n_colonne} Colonne da giocare su Sisal", expanded=True):
                 for i_c, comb in enumerate(combinazioni, 1):
                     q_c = 1.0
-                    testo_ev = list()
+                    testo_ev = []
                     for m in comb:
                         q_c *= m["Quota"]
                         testo_ev.append(f"**{m['casa']}-{m['trasf']}** (`{m['Esito']}` @ {m['Quota']:.2f})")
@@ -171,7 +171,7 @@ def mostra_tab6(max_giocate_sq):
             if st.button(f"📌 Salva tutte le {n_colonne} Colonne nel Registro (Verifica Auto)", type="primary", key="btn_salva_sys"):
                 for i_c, comb in enumerate(combinazioni, 1):
                     q_c = 1.0
-                    dett_c, nomi_c = list(), list()
+                    dett_c, nomi_c = [], []
                     for m in comb:
                         q_c *= m["Quota"]
                         dett_c.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
@@ -183,7 +183,7 @@ def mostra_tab6(max_giocate_sq):
                         "Potenziale (€)": round(imp_colonna * q_c, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_c)
                     })
                 salva_tutto_su_url()
-                st.session_state["lista_vb_sys"] = list()
+                st.session_state["lista_vb_sys"] = []
                 st.success(f"Salvate tutte le {n_colonne} colonne del sistema!")
                 st.rerun()
         elif n_sel > 0:
