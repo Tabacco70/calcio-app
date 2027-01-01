@@ -4,13 +4,17 @@ from datetime import timedelta, date
 from motore import CAMPIONATI, carica_dati, salva_tutto_su_url, chiave_giocata
 
 def verifica_esito_singolo(df, casa, trasf, esito, data_giocata):
-    m = df[(df['HomeTeam'] == casa) & (df['AwayTeam'] == trasf)]
-    if len(m) == 0: return "IN_CORSO"
+    m = df[(df['HomeTeam'].str.strip().str.lower() == casa.strip().lower()) & (df['AwayTeam'].str.strip().str.lower() == trasf.strip().lower())]
+    if len(m) == 0:
+        return "IN_CORSO"
     riga = m.iloc[-1]
     if 'Date' in df.columns:
         try:
-            if pd.to_datetime(riga['Date'], dayfirst=True).date() < data_giocata: return "IN_CORSO"
-        except Exception: pass
+            dt_partita = pd.to_datetime(str(riga['Date']).strip(), dayfirst=True, errors='coerce')
+            if pd.notna(dt_partita) and dt_partita.date() < (data_giocata - timedelta(days=1)):
+                return "IN_CORSO"
+        except:
+            pass
     hg, ag = int(riga['FTHG']), int(riga['FTAG'])
     es = esito.replace("Segno ", "").strip()
     if es == "1": ok = (hg > ag)
@@ -28,29 +32,29 @@ def controlla_tutte_le_giocate():
     aggiornate = 0
     for r in st.session_state.registro_spese:
         dett = str(r.get("Dettagli", "")).strip()
-        if not dett or r.get("Stato") in ("✅ VINTA", "❌ PERSA"): continue
-        stati_ev, voci_coinvolte = list(), list()
+        if not dett or r.get("Stato") in ("✅ VINTA", "❌ PERSA"):
+            continue
+        stati_ev, voci_coinvolte = [], []
         for ev in dett.split("~"):
             parti = ev.split("^")
             if len(parti) >= 4:
                 voci_coinvolte.append((parti[1], parti[2], parti[3]))
                 df = carica_dati(parti[0])
                 stati_ev.append(verifica_esito_singolo(df, parti[1], parti[2], parti[3], r["Data"]) if not df.empty else "IN_CORSO")
-        if not stati_ev: continue
+        if not stati_ev:
+            continue
         if "PERSA" in stati_ev:
             r["Stato"], r["Vinto (€)"] = "❌ PERSA", 0.0
             if not str(r.get("Descrizione", "")).startswith("[Sistema"):
                 for c_n, t_n, es_n in voci_coinvolte:
-                    kc = chiave_giocata(c_n, es_n)
-                    kt = chiave_giocata(t_n, es_n)
-                    if st.session_state.storico_squadre.get(kc, 0) > 0:
-                        st.session_state.storico_squadre[kc] -= 1
-                    if st.session_state.storico_squadre.get(kt, 0) > 0:
-                        st.session_state.storico_squadre[kt] -= 1
+                    kc, kt = chiave_giocata(c_n, es_n), chiave_giocata(t_n, es_n)
+                    if st.session_state.storico_squadre.get(kc, 0) > 0: st.session_state.storico_squadre[kc] -= 1
+                    if st.session_state.storico_squadre.get(kt, 0) > 0: st.session_state.storico_squadre[kt] -= 1
             aggiornate += 1
         elif all(s == "VINTA" for s in stati_ev):
             r["Stato"] = "✅ VINTA"
-            if float(r.get("Potenziale (€)", 0.0)) > 0: r["Vinto (€)"] = float(r["Potenziale (€)"])
+            if float(r.get("Potenziale (€)", 0.0)) > 0:
+                r["Vinto (€)"] = float(r.get("Potenziale (€)"))
             aggiornate += 1
     salva_tutto_su_url()
     return aggiornate
@@ -63,7 +67,7 @@ def mostra_tab4():
                 st.success(f"Aggiornate {n_agg} giocate!")
                 st.rerun()
             else:
-                st.info("Nessun nuovo risultato definitivo trovato.")
+                st.info("Nessun nuovo risultato definitivo trovato nei campionati (per le coppe usa i tasti rapidi Vinta/Persa qui sotto).")
 
     st.markdown("---")
     tipo_filtro = st.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
@@ -114,7 +118,7 @@ def mostra_tab4():
                 st.markdown(f"💶 Speso: **{speso_r:.2f} €** | ✖️ Molt.: **{molt_attuale:.2f}** | 🎯 Vincita Pot.: **{pot_r:.2f} €**")
 
                 dett = str(r.get("Dettagli", "")).strip()
-                eventi_parsed = list()
+                eventi_parsed = []
                 if dett:
                     for ev in dett.split("~"):
                         parti = ev.split("^")
@@ -131,13 +135,29 @@ def mostra_tab4():
                 if vinto_r > 0:
                     st.success(f"💰 Incassato: **{vinto_r:.2f} €**")
 
+                b_v, b_p, b_del = st.columns(3)
+                if b_v.button("✅ Vinta", key=f"win_{idx}"):
+                    st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
+                    st.session_state.registro_spese[idx]["Vinto (€)"] = float(pot_r)
+                    salva_tutto_su_url()
+                    st.rerun()
+                if b_p.button("❌ Persa", key=f"loss_{idx}"):
+                    st.session_state.registro_spese[idx]["Stato"] = "❌ PERSA"
+                    st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
+                    salva_tutto_su_url()
+                    st.rerun()
+                if b_del.button("🗑️ Elimina", key=f"d_{idx}"):
+                    st.session_state.registro_spese.pop(idx)
+                    salva_tutto_su_url()
+                    st.rerun()
+
                 with st.expander("✏️ Modifica Importo, Moltiplicatore o Squadre"):
                     m_c1, m_c2, m_c3 = st.columns(3)
                     nuovo_speso = m_c1.number_input("Importo Speso (€)", min_value=0.0, value=speso_r, step=0.5, key=f"sp_{idx}")
                     nuovo_molt = m_c2.number_input("Moltiplicatore", min_value=1.00, value=max(1.00, molt_attuale), step=0.05, format="%.2f", key=f"ml_{idx}")
                     nuovo_vinto = m_c3.number_input("Vinto Incassato (€)", min_value=0.0, value=vinto_r, step=1.0, key=f"vn_{idx}")
 
-                    nuovi_eventi = list()
+                    nuovi_eventi = []
                     if eventi_parsed:
                         st.markdown("**Modifica Squadre / Esito (svuota il nome per rimuovere la partita):**")
                         for i_ev, ev_d in enumerate(eventi_parsed):
@@ -153,17 +173,15 @@ def mostra_tab4():
                     if st.button("💾 Salva Tutte le Modifiche", type="primary", key=f"save_all_{idx}"):
                         if not str(r.get("Descrizione", "")).startswith("[Sistema"):
                             for old_ev in eventi_parsed:
-                                kc_old = chiave_giocata(old_ev["casa"], old_ev["esito"])
-                                kt_old = chiave_giocata(old_ev["trasf"], old_ev["esito"])
+                                kc_old, kt_old = chiave_giocata(old_ev["casa"], old_ev["esito"]), chiave_giocata(old_ev["trasf"], old_ev["esito"])
                                 if st.session_state.storico_squadre.get(kc_old, 0) > 0: st.session_state.storico_squadre[kc_old] -= 1
                                 if st.session_state.storico_squadre.get(kt_old, 0) > 0: st.session_state.storico_squadre[kt_old] -= 1
 
-                        dett_agg, nomi_agg = list(), list()
+                        dett_agg, nomi_agg = [], []
                         for new_ev in nuovi_eventi:
                             if new_ev["casa"] and new_ev["trasf"]:
                                 if not str(r.get("Descrizione", "")).startswith("[Sistema"):
-                                    kc_new = chiave_giocata(new_ev["casa"], new_ev["esito"])
-                                    kt_new = chiave_giocata(new_ev["trasf"], new_ev["esito"])
+                                    kc_new, kt_new = chiave_giocata(new_ev["casa"], new_ev["esito"]), chiave_giocata(new_ev["trasf"], new_ev["esito"])
                                     st.session_state.storico_squadre[kc_new] = st.session_state.storico_squadre.get(kc_new, 0) + 1
                                     st.session_state.storico_squadre[kt_new] = st.session_state.storico_squadre.get(kt_new, 0) + 1
                                 dett_agg.append(f"{new_ev['code']}^{new_ev['casa']}^{new_ev['trasf']}^{new_ev['esito']}^{new_ev['ora']}")
@@ -182,10 +200,5 @@ def mostra_tab4():
                         salva_tutto_su_url()
                         st.success("Schedina aggiornata!")
                         st.rerun()
-
-                if st.button("🗑️ Elimina Schedina", key=f"d_{idx}"):
-                    st.session_state.registro_spese.pop(idx)
-                    salva_tutto_su_url()
-                    st.rerun()
     else:
         st.info("Nessuna giocata salvata finora.")
