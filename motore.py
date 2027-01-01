@@ -65,6 +65,18 @@ def get_chiave_api_attiva():
         st.session_state["api_key_idx"] = 0
     return chiavi[idx]
 
+def get_crediti_totali():
+    mappa_c = st.session_state.get("crediti_per_chiave") or {}
+    chiavi = get_lista_chiavi_api()
+    tot = 0
+    trovato_almeno_uno = False
+    for k in chiavi:
+        suf = k[-5:]
+        if suf in mappa_c and str(mappa_c[suf]).isdigit():
+            tot += int(mappa_c[suf])
+            trovato_almeno_uno = True
+    return str(tot) if trovato_almeno_uno else str(st.session_state.get("rem_api", "N/D"))
+
 def chiave_giocata(squadra, esito):
     es_clean = esito if esito.startswith("Segno ") or esito in ("Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)") else f"Segno {esito}"
     return f"{squadra} ({es_clean})"
@@ -111,24 +123,33 @@ def _leggi_github():
 
 def verifica_crediti_gratuiti():
     chiavi = get_lista_chiavi_api()
-    idx_corrente = int(st.session_state.get("api_key_idx", 0))
-    if idx_corrente >= len(chiavi): idx_corrente = 0
-    for idx in range(idx_corrente, len(chiavi)):
+    mappa_c = st.session_state.get("crediti_per_chiave") or {}
+    nuovo_idx_attivo = None
+
+    for idx, k in enumerate(chiavi):
+        suf = k[-5:]
         try:
-            res = requests.get(URL_API, params={"apiKey": chiavi[idx]}, timeout=6)
+            res = requests.get(
+                f"{URL_API}soccer_italy_serie_a/odds/",
+                params={"apiKey": k, "regions": "eu", "markets": "h2h", "oddsFormat": "decimal"},
+                timeout=8
+            )
             rem = res.headers.get("x-requests-remaining", "")
             if res.status_code == 200 and str(rem).isdigit():
-                if int(rem) <= 0 and (idx + 1) < len(chiavi):
-                    continue
-                if idx != idx_corrente:
-                    st.session_state["api_key_idx"] = idx
-                st.session_state["rem_api"] = str(rem)
-                return str(rem)
-            if res.status_code in (401, 429):
-                continue
+                mappa_c[suf] = int(rem)
+                if int(rem) > 0 and nuovo_idx_attivo is None:
+                    nuovo_idx_attivo = idx
+            elif res.status_code in (401, 429):
+                mappa_c[suf] = 0
         except:
             pass
-    return st.session_state.get("rem_api", "N/D")
+
+    st.session_state["crediti_per_chiave"] = mappa_c
+    if nuovo_idx_attivo is not None:
+        st.session_state["api_key_idx"] = nuovo_idx_attivo
+    tot_str = get_crediti_totali()
+    st.session_state["rem_api"] = tot_str
+    return tot_str
 
 def carica_da_url():
     dati_gh, _ = _leggi_github()
@@ -141,6 +162,8 @@ def carica_da_url():
             st.session_state["api_keys_list"] = dati_gh["api_keys"]
         if "api_key_idx" in dati_gh:
             st.session_state["api_key_idx"] = int(dati_gh["api_key_idx"])
+        if "crediti_per_chiave" in dati_gh and isinstance(dati_gh["crediti_per_chiave"], dict):
+            st.session_state["crediti_per_chiave"] = dati_gh["crediti_per_chiave"]
         if "rem_api" in dati_gh and str(dati_gh["rem_api"]).isdigit():
             st.session_state["rem_api"] = str(dati_gh["rem_api"])
         if "risultati_manuali" in dati_gh and isinstance(dati_gh["risultati_manuali"], dict):
@@ -167,9 +190,10 @@ def salva_tutto_su_url():
     ris_man = st.session_state.get("risultati_manuali_match") or {}
     chiavi_api = get_lista_chiavi_api()
     idx_api = int(st.session_state.get("api_key_idx", 0))
+    mappa_c = st.session_state.get("crediti_per_chiave") or {}
     b_val = float(st.session_state.get("budget_salvato", 100.0))
     m_val = int(st.session_state.get("max_g_salvato", 3))
-    rem_val = str(st.session_state.get("rem_api", "N/D"))
+    rem_val = get_crediti_totali()
 
     spese_ser = []
     if st.session_state.registro_spese:
@@ -189,6 +213,7 @@ def salva_tutto_su_url():
             "max_g": m_val,
             "api_keys": chiavi_api,
             "api_key_idx": idx_api,
+            "crediti_per_chiave": mappa_c,
             "rem_api": rem_val,
             "squadre": pulito,
             "risultati_manuali": ris_man,
@@ -221,23 +246,30 @@ def _scarica_quote_con_chiave(key, api_key):
 
 def scarica_quote(key):
     chiavi = get_lista_chiavi_api()
+    mappa_c = st.session_state.get("crediti_per_chiave") or {}
     idx_corrente = int(st.session_state.get("api_key_idx", 0))
     if idx_corrente >= len(chiavi): idx_corrente = 0
 
     ultimo_msg = "N/D"
     for idx in range(idx_corrente, len(chiavi)):
+        suf = chiavi[idx][-5:]
         dati, rem, status = _scarica_quote_con_chiave(key, chiavi[idx])
         ultimo_msg = rem
         if status == 200:
             if str(rem).isdigit():
-                st.session_state["rem_api"] = str(rem)
+                mappa_c[suf] = int(rem)
+                st.session_state["crediti_per_chiave"] = mappa_c
             if idx != idx_corrente:
                 st.session_state["api_key_idx"] = idx
             if str(rem).isdigit() and int(rem) <= 0 and (idx + 1) < len(chiavi):
                 st.session_state["api_key_idx"] = idx + 1
+            tot_c = get_crediti_totali()
+            st.session_state["rem_api"] = tot_c
             salva_tutto_su_url()
-            return dati, rem
+            return dati, tot_c
         if status in (401, 429):
+            mappa_c[suf] = 0
+            st.session_state["crediti_per_chiave"] = mappa_c
             continue
         break
     return [], ultimo_msg
