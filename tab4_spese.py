@@ -128,7 +128,7 @@ def mostra_tab4():
 
     with st.expander(f"⚽ Inserisci Risultato Partita Finita ({len(partite_attive)} in attesa)", expanded=True):
         if partite_attive:
-            scelta_m = st.selectbox("Scegli la partita conclusa:", list(partite_attive.keys()), key="sel_match_man_res")
+            scelta_m = st.selectbox("Scegli la partita conclusa:", sorted(partite_attive.keys()), key="sel_match_man_res")
             g_c1, g_c2 = st.columns(2)
             gol_c = g_c1.number_input("Gol Casa:", min_value=0, max_value=20, value=1, step=1, key="gol_c_man")
             gol_t = g_c2.number_input("Gol Ospite:", min_value=0, max_value=20, value=0, step=1, key="gol_t_man")
