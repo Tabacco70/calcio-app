@@ -27,7 +27,33 @@ with tab2: mostra_tab2(budget, max_giocate_sq)
 with tab3: mostra_tab3(max_giocate_sq)
 with tab5: mostra_tab5(max_giocate_sq)
 with tab6: mostra_tab4()
+
 with tab4:
+    max_g_sys = 3
+    dati_sys = {}
+    if st.session_state.registro_spese:
+        for r in st.session_state.registro_spese:
+            if str(r.get("Descrizione", "")).startswith("[Sistema") and r.get("Stato") != "❌ PERSA":
+                dett = str(r.get("Dettagli", "")).strip()
+                for ev in dett.split("~"):
+                    parti = ev.split("^")
+                    if len(parti) >= 4:
+                        kc, kt = chiave_giocata(parti[1], parti[3]), chiave_giocata(parti[2], parti[3])
+                        dati_sys[kc] = dati_sys.get(kc, 0) + 1
+                        dati_sys[kt] = dati_sys.get(kt, 0) + 1
+
+    attivi_sys = {k: v for k, v in dati_sys.items() if v > 0}
+    with st.expander(f"📋 Squadre & Esiti giocati nei SISTEMI ({len(attivi_sys)} voci)", expanded=False):
+        if not attivi_sys:
+            st.caption("Nessuna giocata registrata finora nei sistemi.")
+        else:
+            ordinati = sorted(attivi_sys.items(), key=lambda x: x[1], reverse=True)
+            righe_st = list()
+            for pos, (k, v) in enumerate(ordinati, 1):
+                med = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
+                righe_st.append({"Squadra (Esito)": f"{med}{k}", "Volte": f"{v}/{max_g_sys}", "Stato": "🛑 BLOCCATA" if v >= max_g_sys else "✅ Disponibile"})
+            st.dataframe(pd.DataFrame(righe_st), hide_index=True, use_container_width=True)
+
     st.subheader("🎯 Value Bet Alta Probabilità & Sistema 3 su 4")
     st.write("Filtra per alta probabilità statistica e sviluppa un sistema a girare (es. 3 su 4) senza partite base.")
 
@@ -70,6 +96,8 @@ with tab4:
                         for sg in ("1", "X", "2", "Over 2.5", "Under 2.5"):
                             esito_lbl = f"Segno {sg}" if sg in ("1", "X", "2") else sg
                             if (cc.lower(), tc.lower(), esito_lbl.lower()) in gia_giocate: continue
+                            if dati_sys.get(chiave_giocata(cc, esito_lbl), 0) >= max_g_sys: continue
+                            if dati_sys.get(chiave_giocata(tc, esito_lbl), 0) >= max_g_sys: continue
                             q, p = qev[sg], res[sg]
                             if q_min_s <= q <= q_max_s and p >= min_prob_s:
                                 ev_val = ((p / 100.0) * q - 1.0) * 100.0
@@ -84,6 +112,7 @@ with tab4:
             lista_vb.sort(key=lambda x: x["p_num"], reverse=True)
             st.session_state["lista_vb_sys"] = lista_vb
             st.session_state["rem_sys"] = rem_u
+
     if st.session_state.get("lista_vb_sys"):
         lista_v = st.session_state["lista_vb_sys"]
         st.success(f"Trovati {len(lista_v)} pronostici ordinati per Probabilità % | Crediti API: {st.session_state.get('rem_sys', 'N/D')}")
@@ -177,3 +206,4 @@ with tab4:
                 st.rerun()
         elif n_sel > 0:
             st.info("Seleziona da 3 a 7 partite nel menu sopra per sviluppare il sistema.")
+
