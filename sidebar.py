@@ -1,47 +1,96 @@
 import streamlit as st
 import json
 from datetime import date
-from motore import salva_tutto_su_url
+from motore import get_lista_chiavi_api, salva_tutto_su_url
 
 def mostra_sidebar():
-    budget = st.sidebar.number_input("💰 Budget Iniziale (€)", min_value=1.0, value=100.0, step=10.0)
-    max_giocate_sq = st.sidebar.number_input("🛑 Max giocate per squadra", min_value=1, max_value=10, value=3, step=1)
+    chiavi = get_lista_chiavi_api()
+    idx_attiva = int(st.session_state.get("api_key_idx", 0))
+    if idx_attiva >= len(chiavi):
+        idx_attiva = 0
+        st.session_state["api_key_idx"] = 0
 
-    st.sidebar.markdown("---")
-    st.sidebar.subheader("💾 Backup & Ripristino Dati")
-    spese_ser = []
-    for r in st.session_state.registro_spese:
-        copia = dict(r)
-        if isinstance(copia.get("Data"), date): copia["Data"] = copia["Data"].isoformat()
-        spese_ser.append(copia)
+    with st.sidebar:
+        st.header("🔑 Chiavi API (Automatiche)")
+        st.info(f"In uso: **Chiave #{idx_attiva + 1} di {len(chiavi)}** (`...{chiavi[idx_attiva][-5:]}`)")
+        st.caption("Quando la chiave attuale finisce i crediti, l'app passa da sola alla successiva.")
 
-    dati_backup = json.dumps({"squadre": st.session_state.storico_squadre, "spese": spese_ser}, ensure_ascii=False, indent=2)
-    st.sidebar.download_button("📥 Scarica Backup (.json)", data=dati_backup, file_name=f"backup_calcio_{date.today().isoformat()}.json", mime="application/json")
+        with st.expander("➕ Aggiungi / Gestisci Chiavi API", expanded=False):
+            nuova_k = st.text_input("Incolla nuova API Key:", placeholder="Es. a1b2c3d4e5f6...", key="in_new_apikey")
+            if st.button("💾 Salva Nuova Chiave", key="btn_add_apikey"):
+                k_clean = nuova_k.strip()
+                if len(k_clean) >= 10:
+                    if k_clean not in chiavi:
+                        chiavi.append(k_clean)
+                        st.session_state["api_keys_list"] = chiavi
+                        st.cache_data.clear()
+                        salva_tutto_su_url()
+                        st.success(f"Chiave #{len(chiavi)} aggiunta in coda!")
+                        st.rerun()
+                    else:
+                        st.info("Questa chiave è già presente in elenco.")
+                else:
+                    st.warning("Inserisci una chiave API valida.")
 
-    file_caricato = st.sidebar.file_uploader("📤 Carica Backup (.json)", type=["json"])
-    if file_caricato is not None and st.sidebar.button("✅ Ripristina Dati dal File"):
-        try:
-            contenuto = json.load(file_caricato)
-            st.session_state.storico_squadre = contenuto.get("squadre", {})
-            spese_ripr = []
-            for item in contenuto.get("spese", []):
-                if "Data" in item: item["Data"] = date.fromisoformat(str(item["Data"]))
-                spese_ripr.append(item)
-            st.session_state.registro_spese = spese_ripr
-            salva_tutto_su_url()
-            st.sidebar.success("Dati ripristinati!")
-            st.rerun()
-        except Exception as e:
-            st.sidebar.error(f"Errore: {e}")
+            if len(chiavi) > 1:
+                st.markdown("**Elenco chiavi caricate:**")
+                for i, k in enumerate(chiavi):
+                    stato_k = "🟢 Attiva" if i == idx_attiva else ("✅ In coda" if i > idx_attiva else "🔴 Esaurita")
+                    st.caption(f"{i+1}. `...{k[-5:]}` — {stato_k}")
+                if st.button("🔄 Azzera e riparti dalla Chiave #1", key="btn_reset_apikey"):
+                    st.session_state["api_key_idx"] = 0
+                    st.cache_data.clear()
+                    salva_tutto_su_url()
+                    st.rerun()
 
-    st.sidebar.markdown("---")
-    if st.sidebar.button("🗑️ Azzera Tutte le Giocate"):
-        st.session_state.storico_squadre = {}
-        salva_tutto_su_url()
-        st.rerun()
+        st.markdown("---")
+        st.header("⚙️ Impostazioni")
+        budget = st.number_input("💰 Budget Iniziale (€)", min_value=0.0, value=100.0, step=10.0)
+        max_giocate_sq = st.number_input("🛑 Max giocate per squadra", min_value=1, max_value=20, value=3, step=1)
 
-    if st.sidebar.button("🔄 Svuota Cache Quote"):
-        st.cache_data.clear()
-        st.sidebar.success("Cache svuotata!")
+        st.markdown("---")
+        st.subheader("💾 Backup & Ripristino Dati")
+        if st.secrets.get("GITHUB_TOKEN", ""):
+            st.success("☁️ Sincronizzato su GitHub")
+        else:
+            st.warning("⚠️ Token GitHub non trovato")
+
+        spese_export = []
+        for r in st.session_state.registro_spese:
+            copia = dict(r)
+            if isinstance(copia.get("Data"), date):
+                copia["Data"] = copia["Data"].isoformat()
+            spese_export.append(copia)
+
+        dati_json = json.dumps({
+            "api_keys": chiavi,
+            "api_key_idx": st.session_state.get("api_key_idx", 0),
+            "squadre": st.session_state.storico_squadre,
+            "risultati_manuali": st.session_state.get("risultati_manuali_match", {}),
+            "spese": spese_export
+        }, ensure_ascii=False, indent=2)
+
+        st.download_button("📥 Scarica Backup (.json)", data=dati_json, file_name=f"backup_calcio_{date.today()}.json", mime="application/json")
+
+        file_up = st.file_uploader("📤 Carica Backup (.json)", type=["json"])
+        if file_up is not None:
+            if st.button("✅ Ripristina Dati"):
+                try:
+                    contenuto = json.loads(file_up.read().decode("utf-8"))
+                    if "api_keys" in contenuto: st.session_state["api_keys_list"] = contenuto["api_keys"]
+                    if "squadre" in contenuto: st.session_state.storico_squadre = contenuto["squadre"]
+                    if "risultati_manuali" in contenuto: st.session_state["risultati_manuali_match"] = contenuto["risultati_manuali"]
+                    if "spese" in contenuto:
+                        spese_imp = []
+                        for item in contenuto["spese"]:
+                            if "Data" in item:
+                                item["Data"] = date.fromisoformat(item["Data"])
+                            spese_imp.append(item)
+                        st.session_state.registro_spese = spese_imp
+                    salva_tutto_su_url()
+                    st.success("Dati ripristinati!")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"File non valido: {e}")
 
     return budget, max_giocate_sq
