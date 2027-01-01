@@ -6,12 +6,13 @@
     "6449e0d34f1dd6f66c9265ed46e461be",
     "000064717083431edbad509115cc1ed6"
   ],
-  "api_key_idx": 0,
+  "api_key_idx": 2,
   "crediti_per_chiave": {
     "461be": 0,
-    "3addd": 0
+    "3addd": 0,
+    "c1ed6": 498
   },
-  "rem_api": "0",
+  "rem_api": "498",
   "squadre": {
     "Cagliari": 1,
     "Genoa": 1,
