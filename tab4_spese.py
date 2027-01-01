@@ -32,14 +32,12 @@ def _valuta_gol(hg, ag, esito):
     return ("VINTA" if ok else "PERSA"), f"{hg}-{ag}"
 
 def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
-    # 1. Controlla prima nei risultati inseriti manualmente dall'utente
     ris_man = st.session_state.get("risultati_manuali_match") or {}
     km = _chiave_match(casa, trasf)
     if km in ris_man:
         hg, ag = ris_man[km]
         return _valuta_gol(int(hg), int(ag), esito)
 
-    # 2. Controlla nei CSV dei campionati
     codici_da_provare = [code_camp] + [v["code"] for v in CAMPIONATI.values() if v["code"] != code_camp]
     for cd in codici_da_provare:
         df = carica_dati(cd)
@@ -56,7 +54,6 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
                     pass
             return _valuta_gol(int(riga['FTHG']), int(riga['FTAG']), esito)
 
-    # 3. Controlla API scores recenti
     keys_api = [v["odds"] for v in CAMPIONATI.values() if v["code"] == code_camp] + list(COPPE_EXTRA) + [v["odds"] for v in CAMPIONATI.values()]
     nc, nt = norm(casa), norm(trasf)
     for sk in dict.fromkeys(keys_api):
@@ -72,7 +69,6 @@ def verifica_esito_singolo(code_camp, casa, trasf, esito, data_giocata):
                 if hg is not None and ag is not None:
                     return _valuta_gol(hg, ag, esito)
     return "IN_CORSO", ""
-
 def controlla_tutte_le_giocate():
     st.cache_data.clear()
     aggiornate = 0
@@ -119,7 +115,6 @@ def mostra_tab4():
             else:
                 st.info("Nessuna schedina intera ancora conclusa (usa il pannello qui sotto per inserire i risultati delle partite finite).")
 
-    # PANNELLO INSERIMENTO RISULTATO UNICO PER AGGIORNARE TUTTE LE SCHEDINE
     partite_attive = {}
     for r in st.session_state.registro_spese:
         if r.get("Stato") in ("✅ VINTA", "❌ PERSA"): continue
@@ -145,7 +140,6 @@ def mostra_tab4():
                 st.rerun()
         else:
             st.caption("Tutte le partite delle schedine in corso hanno già un risultato inserito.")
-
     st.markdown("---")
     tipo_filtro = st.radio("Periodo bilancio:", ("Dall'inizio (Totale)", "Da data a data specifica"), horizontal=True)
     lista_spese = st.session_state.registro_spese
@@ -263,3 +257,25 @@ def mostra_tab4():
                         dett_agg, nomi_agg = [], []
                         for new_ev in nuovi_eventi:
                             if new_ev["casa"] and new_ev["trasf"]:
+                                if not str(r.get("Descrizione", "")).startswith("[Sistema"):
+                                    kc_new, kt_new = chiave_giocata(new_ev["casa"], new_ev["esito"]), chiave_giocata(new_ev["trasf"], new_ev["esito"])
+                                    st.session_state.storico_squadre[kc_new] = st.session_state.storico_squadre.get(kc_new, 0) + 1
+                                    st.session_state.storico_squadre[kt_new] = st.session_state.storico_squadre.get(kt_new, 0) + 1
+                                dett_agg.append(f"{new_ev['code']}^{new_ev['casa']}^{new_ev['trasf']}^{new_ev['esito']}^{new_ev['ora']}")
+                                nomi_agg.append(f"{new_ev['casa']}-{new_ev['trasf']} ({new_ev['esito']})")
+
+                        nuovo_pot = round(nuovo_speso * nuovo_molt, 2)
+                        st.session_state.registro_spese[idx]["Speso (€)"] = float(nuovo_speso)
+                        st.session_state.registro_spese[idx]["Potenziale (€)"] = float(nuovo_pot)
+                        st.session_state.registro_spese[idx]["Vinto (€)"] = float(nuovo_vinto)
+                        if nuovo_vinto > 0:
+                            st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
+                        if dett_agg:
+                            st.session_state.registro_spese[idx]["Dettagli"] = "~".join(dett_agg)
+                            st.session_state.registro_spese[idx]["Descrizione"] = f"{origine} Q.{nuovo_molt:.2f}: {', '.join(nomi_agg)}"
+
+                        salva_tutto_su_url()
+                        st.success("Schedina aggiornata!")
+                        st.rerun()
+    else:
+        st.info("Nessuna giocata salvata finora.")
