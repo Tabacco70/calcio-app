@@ -27,23 +27,27 @@ with tab2: mostra_tab2(budget, max_giocate_sq)
 with tab3: mostra_tab3(max_giocate_sq)
 with tab5: mostra_tab5(max_giocate_sq)
 with tab6: mostra_tab4()
+
 with tab4:
-    st.subheader("🎯 Quote Vantaggiose (Value Bet) & Sistema 3 su 4")
-    st.write("Sistemi 3 su 4 (1 errore) con quote vicine a 1.80: basta indovinare 3 partite su 4 per ripagare il sistema.")
+    st.subheader("🎯 Value Bet Alta Probabilità & Sistema 3 su 4")
+    st.write("Filtra per alta probabilità statistica e sviluppa un sistema a girare (es. 3 su 4) senza partite base.")
 
     oggi_s = (datetime.now(timezone.utc) + timedelta(hours=1)).date()
     sc1, sc2 = st.columns(2)
     d_da_s = sc1.date_input("Dal giorno", value=oggi_s, key="sys_da")
     d_a_s = sc2.date_input("Al giorno", value=oggi_s + timedelta(days=7), key="sys_a")
-    min_ev_s = st.slider("Vantaggio Minimo (EV %)", 1, 30, 5, 1, key="sys_ev")
+
+    sf1, sf2 = st.columns(2)
+    min_prob_s = sf1.slider("Probabilità Minima Tua (%)", 40, 85, 55, 5, key="sys_prob")
+    min_ev_s = sf2.slider("Vantaggio Minimo (EV %)", 0, 25, 3, 1, key="sys_ev")
 
     sc4, sc5 = st.columns(2)
-    q_min_s = sc4.number_input("Quota Minima", min_value=1.10, value=1.70, step=0.05, key="sys_qmin")
-    q_max_s = sc5.number_input("Quota Massima", min_value=1.50, value=2.20, step=0.10, key="sys_qmax")
+    q_min_s = sc4.number_input("Quota Minima", min_value=1.10, value=1.65, step=0.05, key="sys_qmin")
+    q_max_s = sc5.number_input("Quota Massima", min_value=1.40, value=2.25, step=0.05, key="sys_qmax")
     solo_top_s = st.checkbox("Scansiona solo Top 6 Campionati", value=True, key="sys_top")
 
-    if st.button("🔍 Cerca Quote Vantaggiose (~1.80)", type="primary", key="btn_cerca_vb"):
-        with st.spinner("Ricerca migliori quote intorno a 1.80..."):
+    if st.button("🔍 Cerca Pronostici Alta Probabilità & Value", type="primary", key="btn_cerca_vb"):
+        with st.spinner("Analisi probabilità e quote..."):
             lista_vb, rem_u = list(), "N/D"
             gia_giocate = estrai_singole_gia_giocate()
             for nc, inf in CAMPIONATI.items():
@@ -68,23 +72,23 @@ with tab4:
                             esito_lbl = f"Segno {sg}" if sg in ("1", "X", "2") else sg
                             if (cc.lower(), tc.lower(), esito_lbl.lower()) in gia_giocate: continue
                             q, p = qev[sg], res[sg]
-                            if q_min_s <= q <= q_max_s:
+                            if q_min_s <= q <= q_max_s and p >= min_prob_s:
                                 ev_val = ((p / 100.0) * q - 1.0) * 100.0
                                 if ev_val >= min_ev_s:
-                                    etichetta = f"{cc} vs {tc} | {esito_lbl} (@{q:.2f} | EV +{ev_val:.1f}%)"
+                                    etichetta = f"[Prob {p:.0f}% | @{q:.2f}] {cc} vs {tc} ({esito_lbl} | EV +{ev_val:.1f}%)"
                                     lista_vb.append({
                                         "Etichetta": etichetta, "Partita": f"{cc} vs {tc}", "Esito": esito_lbl,
                                         "Quota": float(q), "Vantaggio": f"+{ev_val:.1f}%", "Tua Prob.": f"{p:.1f}%",
                                         "Campionato": nc.split(" - ")[1], "Data": d_ora, "casa": cc, "trasf": tc,
-                                        "code": inf["code"], "ev_num": ev_val
+                                        "code": inf["code"], "p_num": p, "ev_num": ev_val
                                     })
-            lista_vb.sort(key=lambda x: x["ev_num"], reverse=True)
+            lista_vb.sort(key=lambda x: x["p_num"], reverse=True)
             st.session_state["lista_vb_sys"] = lista_vb
             st.session_state["rem_sys"] = rem_u
 
     if st.session_state.get("lista_vb_sys"):
         lista_v = st.session_state["lista_vb_sys"]
-        st.success(f"Trovate {len(lista_v)} Value Bet | Crediti API: {st.session_state.get('rem_sys', 'N/D')}")
+        st.success(f"Trovati {len(lista_v)} pronostici ordinati per Probabilità % | Crediti API: {st.session_state.get('rem_sys', 'N/D')}")
 
         mappa_vb = {item["Etichetta"]: item for item in lista_v}
         opzioni_vb = [k for k in mappa_vb.keys()]
@@ -102,7 +106,7 @@ with tab4:
             for i_s, lbl in enumerate(selezionate_lbl):
                 item = mappa_vb[lbl]
                 with st.container(border=True):
-                    st.markdown(f"**{i_s+1}. {item['Partita']}** ({item['Campionato']} - {item['Data']} | Prob: {item['Tua Prob.']})")
+                    st.markdown(f"**{i_s+1}. {item['Partita']}** ({item['Campionato']} - {item['Data']} | Prob: **{item['Tua Prob.']}**)")
                     col_es, col_qt = st.columns(2)
                     idx_e = opz_esiti.index(item["Esito"]) if item["Esito"] in opz_esiti else 0
                     es_mod = col_es.selectbox("Esito:", opz_esiti, index=idx_e, key=f"sys_es_{i_s}_{item['casa']}")
@@ -110,7 +114,7 @@ with tab4:
                     righe_scelte.append({"casa": item["casa"], "trasf": item["trasf"], "code": item["code"], "Esito": es_mod, "Quota": float(qt_mod), "Data": item["Data"]})
 
             q_media_sel = round(sum(x["Quota"] for x in righe_scelte) / n_sel, 2)
-            st.markdown(f"### 3. Sviluppo Sistema (Quota media: {q_media_sel:.2f})")
+            st.markdown(f"### 3. Sviluppo Sistema (Quota media selezionata: **`{q_media_sel:.2f}`**)")
             s_col1, s_col2 = st.columns(2)
             opz_err = [x for x in range(1, n_sel - 1)] if n_sel == 3 else [x for x in range(1, n_sel)]
             errori_ammessi = s_col1.selectbox("Errori ammessi:", opz_err, index=0, format_func=lambda x: f"{x} errore ({n_sel - x} su {n_sel})", key="err_sys")
@@ -175,3 +179,4 @@ with tab4:
                 st.rerun()
         elif n_sel > 0:
             st.info("Seleziona da 3 a 7 partite nel menu sopra per sviluppare il sistema.")
+
