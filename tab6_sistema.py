@@ -8,7 +8,7 @@ def mostra_tab6(max_giocate_sq):
     max_g = 3
     dati_sys = {}
     if "registro_spese" in st.session_state and st.session_state.registro_spese:
-        for r in st.session_state.registro_spese:
+        for r in (st.session_state.registro_spese or []):
             if str(r.get("Descrizione", "")).startswith("[Sistema") and r.get("Stato") != "❌ PERSA":
                 dett = str(r.get("Dettagli", "")).strip()
                 for ev in dett.split("~"):
