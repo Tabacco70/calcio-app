@@ -131,7 +131,13 @@
     "Charlton (Segno 1)": 1,
     "Leeds (Segno 1)": 1,
     "Everton (Segno 1)": 1,
-    "Briston  city (Over 2.5)": 1
+    "Briston  city (Over 2.5)": 1,
+    "Santander (Over 2.5)": 1,
+    "Ath Bilbao (Over 2.5)": 1,
+    "Sociedad (Over 2.5)": 1,
+    "Osasuna (Over 2.5)": 1,
+    "Girona (Under 2.5)": 1,
+    "Sabadell (Under 2.5)": 1
   },
   "risultati_manuali": {
     "bristol city|west ham": [
@@ -416,6 +422,16 @@
       "Potenziale (€)": 7.91,
       "Stato": "⏳ In corso",
       "Dettagli": "SP2^Valladolid^Burgos^Segno 1^02/01 18:30~SP2^Girona^Sabadell^Segno 1^02/01 16:15~E2^Plymouth^Luton^Segno 2^02/01 16:00"
+    },
+    {
+      "Data": "2027-01-01",
+      "Pagina": "Multipla Auto",
+      "Descrizione": "[Multipla Auto] Q.3.46: Santander-Ath Bilbao (Over 2.5), Sociedad-Osasuna (Over 2.5), Girona-Sabadell (Under 2.5)",
+      "Speso (€)": 14.85,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 51.37,
+      "Stato": "⏳ In corso",
+      "Dettagli": "SP1^Santander^Ath Bilbao^Over 2.5^03/01 18:30~SP1^Sociedad^Osasuna^Over 2.5^02/01 18:30~SP2^Girona^Sabadell^Under 2.5^02/01 16:15"
     }
   ]
 }
