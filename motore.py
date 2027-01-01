@@ -7,7 +7,7 @@ import json
 from datetime import datetime, timezone, timedelta, date
 from scipy.stats import poisson
 
-API_KEY = "306a06e3e43603976221f0ab8f93addd"
+DEFAULT_API_KEY = "306a06e3e43603976221f0ab8f93addd"
 URL_CSV = "https://" + "www." + "football-data" + ".co.uk/mmz4281/"
 URL_API = "https://" + "api." + "the-odds-api" + ".com/v4/sports/"
 URL_GH_API = "https://" + "api." + "github" + ".com/repos/"
@@ -50,6 +50,21 @@ MAPPA = {
 
 def norm(n): return MAPPA.get(n, n).lower()
 
+def get_lista_chiavi_api():
+    chiavi = st.session_state.get("api_keys_list")
+    if not isinstance(chiavi, list) or not chiavi:
+        chiavi = [DEFAULT_API_KEY]
+        st.session_state["api_keys_list"] = chiavi
+    return chiavi
+
+def get_chiave_api_attiva():
+    chiavi = get_lista_chiavi_api()
+    idx = int(st.session_state.get("api_key_idx", 0))
+    if idx < 0 or idx >= len(chiavi):
+        idx = 0
+        st.session_state["api_key_idx"] = 0
+    return chiavi[idx]
+
 def chiave_giocata(squadra, esito):
     es_clean = esito if esito.startswith("Segno ") or esito in ("Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)") else f"Segno {esito}"
     return f"{squadra} ({es_clean})"
@@ -90,76 +105,66 @@ def _leggi_github():
             dati_b64 = res.json().get("content", "")
             sha = res.json().get("sha", "")
             return json.loads(base64.b64decode(dati_b64).decode("utf-8")), sha
-    except Exception: pass
+    except:
+        pass
     return None, None
 
 def carica_da_url():
     dati_gh, _ = _leggi_github()
-    if dati_gh and "squadre" in dati_gh: return dati_gh["squadre"]
-    dati = {}
-    raw = st.query_params.get("g", "")
-    if raw:
-        for p in raw.split(","):
-            if ":" in p:
-                k, v = p.split(":", 1)
-                if k.strip() and v.strip().isdigit(): dati[k.strip()] = int(v.strip())
-    return dati
-
-def carica_sistemi_da_url():
-    dati_gh, _ = _leggi_github()
-    if dati_gh and "sistemi" in dati_gh: return dati_gh["sistemi"]
+    if dati_gh:
+        if "api_keys" in dati_gh and isinstance(dati_gh["api_keys"], list) and dati_gh["api_keys"]:
+            st.session_state["api_keys_list"] = dati_gh["api_keys"]
+        if "api_key_idx" in dati_gh:
+            st.session_state["api_key_idx"] = int(dati_gh["api_key_idx"])
+        if "risultati_manuali" in dati_gh and isinstance(dati_gh["risultati_manuali"], dict):
+            st.session_state["risultati_manuali_match"] = dati_gh["risultati_manuali"]
+        if "squadre" in dati_gh:
+            return dati_gh["squadre"]
     return {}
 
 def carica_spese_da_url():
     dati_gh, _ = _leggi_github()
     if dati_gh and "spese" in dati_gh:
-        spese = list()
+        spese = []
         for item in dati_gh["spese"]:
             copia = dict(item)
-            if "Data" in copia: copia["Data"] = date.fromisoformat(str(copia["Data"]))
+            if "Data" in copia:
+                try: copia["Data"] = date.fromisoformat(str(copia["Data"]))
+                except: copia["Data"] = date.today()
             spese.append(copia)
         return spese
-    spese = list()
-    raw = st.query_params.get("s", "")
-    if raw:
-        for item in raw.split(";"):
-            parti = item.split("|")
-            if len(parti) >= 4:
-                try:
-                    spese.append({"Data": date.fromisoformat(parti[0]), "Descrizione": parti[1], "Speso (€)": float(parti[2]), "Vinto (€)": float(parti[3]), "Potenziale (€)": float(parti[4]) if len(parti) > 4 else 0.0, "Stato": parti[5] if len(parti) > 5 else "⏳ In corso", "Dettagli": parti[6] if len(parti) > 6 else ""})
-                except Exception: pass
-    return spese
+    return []
 
 def salva_tutto_su_url():
     pulito = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
-    pulito_sys = {k: v for k, v in st.session_state.get("storico_sistemi", {}).items() if v > 0}
-    if pulito: st.query_params["g"] = ",".join([f"{k}:{v}" for k, v in pulito.items()])
-    elif "g" in st.query_params: del st.query_params["g"]
-    spese_ser = list()
+    ris_man = st.session_state.get("risultati_manuali_match") or {}
+    chiavi_api = get_lista_chiavi_api()
+    idx_api = int(st.session_state.get("api_key_idx", 0))
+
+    spese_ser = []
     if st.session_state.registro_spese:
-        righe_str = list()
         for r in st.session_state.registro_spese:
             d_str = r["Data"].isoformat() if isinstance(r["Data"], date) else str(r["Data"])
-            desc = str(r["Descrizione"]).replace("|", "-").replace(";", ",")
-            stato = str(r.get("Stato", "⏳ In corso")).replace("|", "-").replace(";", ",")
-            dett = str(r.get("Dettagli", "")).replace("|", "-").replace(";", ",")
-            righe_str.append(f"{d_str}|{desc}|{r['Speso (€)']:.2f}|{r['Vinto (€)']:.2f}|{float(r.get('Potenziale (€)', 0.0)):.2f}|{stato}|{dett}")
             copia = dict(r)
             copia["Data"] = d_str
             spese_ser.append(copia)
-        st.query_params["s"] = ";".join(righe_str)
-    elif "s" in st.query_params: del st.query_params["s"]
 
     token = st.secrets.get("GITHUB_TOKEN", "")
     if token:
         _, sha = _leggi_github()
         url = f"{URL_GH_API}{GITHUB_REPO}/contents/{GITHUB_FILE}"
         headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
-        payload_json = json.dumps({"squadre": pulito, "sistemi": pulito_sys, "spese": spese_ser}, ensure_ascii=False, indent=2)
+        payload_json = json.dumps({
+            "api_keys": chiavi_api,
+            "api_key_idx": idx_api,
+            "squadre": pulito,
+            "risultati_manuali": ris_man,
+            "spese": spese_ser
+        }, ensure_ascii=False, indent=2)
         body = {"message": "Auto-save dati app", "content": base64.b64encode(payload_json.encode("utf-8")).decode("utf-8")}
         if sha: body["sha"] = sha
         try: requests.put(url, headers=headers, json=body, timeout=8)
-        except Exception: pass
+        except: pass
 
 @st.cache_data(ttl=21600)
 def carica_dati(code):
@@ -169,16 +174,40 @@ def carica_dati(code):
             cols = [c for c in ('Date', 'HomeTeam', 'AwayTeam', 'FTHG', 'FTAG') if c in df.columns]
             df = df[cols].dropna()
             if len(df) > 10: return df
-        except Exception: continue
+        except: continue
     return pd.DataFrame()
 
 @st.cache_data(ttl=10800)
-def scarica_quote(key):
+def _scarica_quote_con_chiave(key, api_key):
     try:
-        res = requests.get(f"{URL_API}{key}/odds/", params={"apiKey": API_KEY, "regions": "eu", "markets": "h2h,totals", "oddsFormat": "decimal"}, timeout=10)
-        if res.status_code == 200: return res.json(), res.headers.get('x-requests-remaining', 'N/D')
-        return list(), f"HTTP {res.status_code}"
-    except Exception as e: return list(), str(e)
+        res = requests.get(f"{URL_API}{key}/odds/", params={"apiKey": api_key, "regions": "eu", "markets": "h2h,totals", "oddsFormat": "decimal"}, timeout=10)
+        if res.status_code == 200:
+            return res.json(), res.headers.get('x-requests-remaining', 'N/D'), 200
+        return [], f"HTTP {res.status_code}", res.status_code
+    except Exception as e:
+        return [], str(e), 0
+
+def scarica_quote(key):
+    chiavi = get_lista_chiavi_api()
+    idx_corrente = int(st.session_state.get("api_key_idx", 0))
+    if idx_corrente >= len(chiavi): idx_corrente = 0
+
+    ultimo_msg = "N/D"
+    for idx in range(idx_corrente, len(chiavi)):
+        dati, rem, status = _scarica_quote_con_chiave(key, chiavi[idx])
+        ultimo_msg = rem
+        if status == 200:
+            if idx != idx_corrente:
+                st.session_state["api_key_idx"] = idx
+                salva_tutto_su_url()
+            if str(rem).isdigit() and int(rem) <= 0 and (idx + 1) < len(chiavi):
+                st.session_state["api_key_idx"] = idx + 1
+                salva_tutto_su_url()
+            return dati, rem
+        if status in (401, 429):
+            continue
+        break
+    return [], ultimo_msg
 
 def calcola_prob(df, c, t):
     mc, mt = df['FTHG'].mean(), df['FTAG'].mean()
@@ -207,14 +236,14 @@ def calcola_kelly(prob_pct, quota, budget):
 
 def estrai_q(ev):
     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
-    bks = sorted(ev.get('bookmakers', list()), key=lambda x: x.get('last_update', ''), reverse=True)
+    bks = sorted(ev.get('bookmakers', []), key=lambda x: x.get('last_update', ''), reverse=True)
     agg = ""
     if bks and bks[0].get('last_update'):
         try: agg = (datetime.fromisoformat(bks[0]['last_update'].replace("Z", "+00:00")) + timedelta(hours=1)).strftime("%H:%M")
-        except Exception: pass
-    q1, qx, q2, qov, qun = list(), list(), list(), list(), list()
+        except: pass
+    q1, qx, q2, qov, qun = [], [], [], [], []
     for b in bks[:5]:
-        for m in b.get('markets', list()):
+        for m in b.get('markets', []):
             if m['key'] == 'h2h':
                 for o in m['outcomes']:
                     if o['name'].lower() == ha: q1.append(o['price'])
@@ -227,16 +256,14 @@ def estrai_q(ev):
                         elif o['name'] == 'Under': qun.append(o['price'])
     return {"1": round(np.mean(q1), 2) if q1 else 0.0, "X": round(np.mean(qx), 2) if qx else 0.0, "2": round(np.mean(q2), 2) if q2 else 0.0, "Over 2.5": round(np.mean(qov), 2) if qov else 0.0, "Under 2.5": round(np.mean(qun), 2) if qun else 0.0, "Gol (GG)": 0.0, "NoGol (NG)": 0.0, "agg": agg}
 
-def mostra_riepilogo_giocate(max_g, solo_sistemi=False):
-    sorgente = st.session_state.get("storico_sistemi", {}) if solo_sistemi else st.session_state.storico_squadre
-    titolo = "📋 Squadre & Esiti giocati nei SISTEMI" if solo_sistemi else "📋 Squadre & Esiti più giocati"
-    attivi = {k: v for k, v in sorgente.items() if v > 0}
-    with st.expander(f"{titolo} ({len(attivi)} voci)", expanded=False):
+def mostra_riepilogo_giocate(max_g):
+    attivi = {k: v for k, v in st.session_state.storico_squadre.items() if v > 0}
+    with st.expander(f"📋 Squadre & Esiti più giocati ({len(attivi)} voci)", expanded=False):
         if not attivi:
-            st.caption("Nessuna giocata registrata finora in questa sezione.")
+            st.caption("Nessuna giocata registrata finora.")
         else:
             ordinati = sorted(attivi.items(), key=lambda x: x[1], reverse=True)
-            righe_st = list()
+            righe_st = []
             for pos, (k, v) in enumerate(ordinati, 1):
                 medaglia = "🥇 " if pos == 1 else ("🥈 " if pos == 2 else ("🥉 " if pos == 3 else f"{pos}. "))
                 righe_st.append({"Squadra (Esito)": f"{medaglia}{k}", "Volte": f"{v}/{max_g}", "Stato": "🛑 BLOCCATA" if v >= max_g else "✅ Disponibile"})
