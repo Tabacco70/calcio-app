@@ -1,117 +1,218 @@
 import streamlit as st
 import pandas as pd
+from math import comb as nCr
+from itertools import combinations
 from datetime import datetime, timezone, timedelta, date
-from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, mostra_riepilogo_giocate, salva_tutto_su_url, chiave_giocata, estrai_singole_gia_giocate, verifica_schedina_esistente
+from motore import CAMPIONATI, norm, carica_dati, scarica_quote, calcola_prob, estrai_q, mostra_riepilogo_giocate, chiave_giocata, estrai_singole_gia_giocate, verifica_schedina_esistente, salva_tutto_su_url
 
 def mostra_tab3(max_giocate_sq):
     mostra_riepilogo_giocate(max_giocate_sq)
-    st.subheader("🏆 Migliori Pronostici dei Maggiori Campionati Europei")
-    top_camps = {k: v for k, v in CAMPIONATI.items() if v["top"]}
-    f1, f2, f3 = st.columns(3)
-    filtro_camp = f1.selectbox("Filtra Campionato", ["Tutti i Top 6"] + list(top_camps.keys()))
-    filtro_merc = f2.selectbox("Filtra Mercato", ["Tutti i mercati", "Solo 1X2", "Solo Over/Under 2.5", "Solo Gol/NoGol"])
-    giorni_avanti = f3.slider("Prossimi giorni", 1, 14, 7)
-    escludi_giocate_top = st.checkbox("Nascondi pronostici già presenti nelle schedine salvate", value=True)
+    st.subheader("🏆 Giocate da Fare Non Ancora Fatte (Probabilità ≥ 60%)")
+    st.caption("Esclude in automatico tutte le partite già giocate e le squadre che hanno raggiunto il limite massimo.")
 
-    if st.button("📊 Mostra Migliori Pronostici Top Campionati", type="primary"):
-        with st.spinner("Elaborazione classifiche..."):
-            oggi_dt = datetime.now(timezone.utc) + timedelta(hours=1)
-            limite_dt = oggi_dt + timedelta(days=giorni_avanti)
-            lista_pronostici, rem_u = [], "N/D"
-            gia_giocate = estrai_singole_gia_giocate() if escludi_giocate_top else set()
-            for nc, inf in top_camps.items():
-                if filtro_camp != "Tutti i Top 6" and nc != filtro_camp: continue
+    c1, c2 = st.columns(2)
+    f_camp = c1.selectbox("Filtra Campionato", ["Tutti i Top 6", "Tutti i 15 Campionati"] + list(CAMPIONATI.keys()), key="t3_camp")
+    f_merc = c2.selectbox("Filtra Mercato", ["Tutti i mercati", "Esito Finale (1X2)", "Over / Under 2.5", "Gol / NoGol"], key="t3_merc")
+
+    c3, c4 = st.columns(2)
+    giorni = c3.slider("Prossimi giorni", 1, 14, 6, key="t3_giorni")
+    min_prob_t3 = c4.slider("Probabilità minima (%)", 60, 85, 60, 5, key="t3_min_prob")
+
+    if st.button("⚡ Estrai Lista Giocate Inedite (≥ 60%)", type="primary", key="btn_t3_agg"):
+        with st.spinner("Controllo schedine esistenti e calcolo probabilità ≥ 60%..."):
+            righe, rem_u = [], "N/D"
+            gia_giocate = estrai_singole_gia_giocate()
+            for nc, inf in CAMPIONATI.items():
+                if f_camp == "Tutti i Top 6" and not inf["top"]: continue
+                elif f_camp not in ("Tutti i Top 6", "Tutti i 15 Campionati") and f_camp != nc: continue
                 df = carica_dati(inf["code"])
                 if len(df) < 10: continue
                 sqs = df['HomeTeam'].unique()
                 dati_o, rem = scarica_quote(inf["odds"])
-                if str(rem).isdigit(): rem_u = rem
+                if str(rem).isdigit():
+                    rem_u = rem
+                    st.session_state.rem_api = rem
                 for ev in dati_o:
                     try:
                         dt_it = datetime.fromisoformat(ev.get('commence_time', '').replace("Z", "+00:00")) + timedelta(hours=1)
-                        if not (oggi_dt <= dt_it <= limite_dt): continue
+                        if dt_it < datetime.now(timezone.utc) + timedelta(hours=1) or dt_it > datetime.now(timezone.utc) + timedelta(hours=1) + timedelta(days=giorni): continue
                         d_ora = dt_it.strftime("%d/%m %H:%M")
-                    except Exception: continue
+                    except: continue
                     ha, aa = ev.get('home_team', '').lower(), ev.get('away_team', '').lower()
                     cc = next((s for s in sqs if norm(s) in ha or ha in norm(s)), None)
                     tc = next((s for s in sqs if norm(s) in aa or aa in norm(s)), None)
                     if cc and tc and cc != tc:
                         res, qev = calcola_prob(df, cc, tc), estrai_q(ev)
-                        if filtro_merc == "Solo 1X2": mercati_ok = ["1", "X", "2"]
-                        elif filtro_merc == "Solo Over/Under 2.5": mercati_ok = ["Over 2.5", "Under 2.5"]
-                        elif filtro_merc == "Solo Gol/NoGol": mercati_ok = ["Gol (GG)", "NoGol (NG)"]
-                        else: mercati_ok = ["1", "X", "2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)"]
-                        
-                        mercati_disp = []
-                        for m in mercati_ok:
-                            es_lbl = f"Segno {m}" if m in ["1", "X", "2"] else m
-                            if (cc.lower(), tc.lower(), es_lbl.lower()) in gia_giocate:
+                        scelte = [
+                            ("Segno 1", res["1"], qev["1"]),
+                            ("Segno X", res["X"], qev["X"]),
+                            ("Segno 2", res["2"], qev["2"]),
+                            ("Over 2.5", res["Over 2.5"], qev["Over 2.5"]),
+                            ("Under 2.5", res["Under 2.5"], qev["Under 2.5"]),
+                            ("Gol (GG)", res["Gol (GG)"], 0.0),
+                            ("NoGol (NG)", res["NoGol (NG)"], 0.0)
+                        ]
+                        if f_merc == "Esito Finale (1X2)": scelte = scelte[:3]
+                        elif f_merc == "Over / Under 2.5": scelte = scelte[3:5]
+                        elif f_merc == "Gol / NoGol": scelte = scelte[5:]
+
+                        for es_nome, prob_v, q_book in scelte:
+                            if prob_v < min_prob_t3:
                                 continue
-                            if st.session_state.storico_squadre.get(chiave_giocata(cc, es_lbl), 0) < max_giocate_sq and st.session_state.storico_squadre.get(chiave_giocata(tc, es_lbl), 0) < max_giocate_sq:
-                                mercati_disp.append(m)
-                        if not mercati_disp: continue
-                        
-                        miglior_sg = max(mercati_disp, key=lambda m: res[m])
-                        prob_max, q_book = res[miglior_sg], qev[miglior_sg]
-                        q_eff = float(q_book) if q_book > 1.0 else round(100.0 / prob_max, 2)
-                        ev_val = ((prob_max / 100.0) * q_book - 1) * 100 if q_book > 1.0 else 0.0
-                        esito_txt = f"Segno {miglior_sg}" if miglior_sg in ["1", "X", "2"] else miglior_sg
-                        gc = st.session_state.storico_squadre.get(chiave_giocata(cc, esito_txt), 0)
-                        gt = st.session_state.storico_squadre.get(chiave_giocata(tc, esito_txt), 0)
-                        lista_pronostici.append({"Gioca": False, "Partita": f"{cc} vs {tc}", "Pronostico": esito_txt, "Quota": q_eff, "Prob.": f"{prob_max:.1f}%", "Giocate": f"{gc}/{max_giocate_sq} - {gt}/{max_giocate_sq}", "Campionato": nc.split(" - ")[1], "Data": d_ora, "EV": f"{ev_val:+.1f}%" if q_book > 1.0 else "-", "casa": cc, "trasf": tc, "code": inf["code"], "p_ord": prob_max})
-            lista_pronostici.sort(key=lambda x: x["p_ord"], reverse=True)
-            st.session_state["pronostici_top"] = lista_pronostici
-            st.session_state["rem_top"] = rem_u
+                            # 1. Escludi se la giocata è già presente nel registro (in corso o vinta)
+                            if (cc.lower(), tc.lower(), es_nome.lower()) in gia_giocate:
+                                continue
+                            # 2. Escludi se una delle due squadre ha raggiunto il limite massimo di giocate
+                            usate_c = st.session_state.storico_squadre.get(chiave_giocata(cc, es_nome), 0)
+                            usate_t = st.session_state.storico_squadre.get(chiave_giocata(tc, es_nome), 0)
+                            if usate_c >= max_giocate_sq or usate_t >= max_giocate_sq:
+                                continue
 
-    if st.session_state.get("pronostici_top"):
-        lista_p = st.session_state["pronostici_top"]
-        st.success(f"Trovati {len(lista_p)} pronostici | Crediti API: {st.session_state.get('rem_top', 'N/D')}")
-        st.caption("👈 Spunta la casella 'Gioca' a sinistra sulle partite che vuoi giocare e modifica la 'Quota' se diversa su Sisal:")
-        df_top = pd.DataFrame(lista_p)
-        edited_top = st.data_editor(df_top[["Gioca", "Partita", "Pronostico", "Quota", "Prob.", "Giocate", "Campionato", "Data", "EV"]], column_config={"Gioca": st.column_config.CheckboxColumn("Gioca", default=False), "Quota": st.column_config.NumberColumn("Quota", min_value=1.01, max_value=50.0, step=0.01, format="%.2f")}, disabled=["Partita", "Pronostico", "Prob.", "Giocate", "Campionato", "Data", "EV"], hide_index=True, use_container_width=True, key="editor_top")
-        sel_top = edited_top[edited_top["Gioca"] == True]
-        if len(sel_top) > 0:
-            q_tot_top = 1.0
-            dett_top, nomi_top, sq_da_agg = [], [], []
-            for idx, row in sel_top.iterrows():
-                q_tot_top *= float(row["Quota"])
-                c_n, t_n = df_top.loc[idx, "casa"], df_top.loc[idx, "trasf"]
-                cd_n, es_n, dt_n = df_top.loc[idx, "code"], row["Pronostico"], row["Data"]
-                dett_top.append(f"{cd_n}^{c_n}^{t_n}^{es_n}^{dt_n}")
-                nomi_top.append(f"{c_n}-{t_n} ({es_n})")
-                sq_da_agg.append((c_n, t_n, es_n))
+                            q_val = float(q_book) if q_book > 1.0 else 1.50
+                            etichetta = f"[Prob {prob_v:.0f}% | @{q_val:.2f}] {cc} vs {tc} ({es_nome})"
+                            righe.append({
+                                "Etichetta": etichetta,
+                                "Data": d_ora,
+                                "Campionato": nc.split(" - ")[1],
+                                "Partita": f"{cc} vs {tc}",
+                                "Giocata da Fare": es_nome,
+                                "Prob. (%)": round(prob_v, 1),
+                                "Quota Book": f"{q_book:.2f}" if q_book > 1.0 else "N/D",
+                                "Quota Num": q_val,
+                                "Utilizzo": f"{max(usate_c, usate_t)}/{max_giocate_sq}",
+                                "casa": cc,
+                                "trasf": tc,
+                                "code": inf["code"]
+                            })
+            righe.sort(key=lambda x: x["Prob. (%)"], reverse=True)
+            st.session_state["top3_righe_60"] = righe
+            st.session_state["top3_rem"] = rem_u
+
+    if st.session_state.get("top3_righe_60") is not None:
+        righe = st.session_state["top3_righe_60"]
+        if righe:
+            st.success(f"Lista Giocate da Fare Non Ancora Fatte: **{len(righe)} pronostici** con Probabilità ≥ {min_prob_t3}% | Crediti API: {st.session_state.get('top3_rem', 'N/D')}")
+            df_vis = pd.DataFrame([{
+                "Data": x["Data"],
+                "Campionato": x["Campionato"],
+                "Partita": x["Partita"],
+                "Giocata da Fare": x["Giocata da Fare"],
+                "Prob. (%)": x["Prob. (%)"],
+                "Quota Book": x["Quota Book"],
+                "Utilizzo Sq.": x["Utilizzo"]
+            } for x in righe])
+            st.dataframe(df_vis, hide_index=True, use_container_width=True)
+
             st.markdown("---")
-            esiste_t, msg_dup_t = verifica_schedina_esistente(sq_da_agg)
-            if esiste_t:
-                st.error(f"🚫 Attenzione: {msg_dup_t}!")
+            st.subheader("🎯 Vuoi farla a Sistema?")
+            st.caption("Seleziona da 3 a 7 giocate inedite qui sotto per verificare quanti errori puoi sbagliare restando in vincita e qual è la quota senza errori.")
 
-            gt1, gt2, gt3 = st.columns([1.2, 1.2, 1.6])
-            imp_top = gt1.number_input("Importo Giocata (€):", min_value=0.5, value=5.0, step=1.0, key="imp_top")
-            vinc_pot_top = round(imp_top * q_tot_top, 2)
-            gt2.metric("Quota Totale", f"{q_tot_top:.2f}", f"Vincita: {vinc_pot_top:.2f} €")
-            if gt3.button("📌 Conferma e Salva per Verifica Auto", type="primary", key="btn_salva_top"):
-                if esiste_t:
-                    st.warning("Schedina già presente in archivio! Aggiungi o togli una partita prima di salvare.")
-                else:
-                    for c_n, t_n, es_n in sq_da_agg:
-                        kc = chiave_giocata(c_n, es_n)
-                        kt = chiave_giocata(t_n, es_n)
-                        st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
-                        st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
-                    tipo_g = "Singola" if len(sel_top) == 1 else f"Multipla ({len(sel_top)})"
-                    st.session_state.registro_spese.append({
-                        "Data": date.today(),
-                        "Pagina": "Top Pronostici",
-                        "Descrizione": f"[Top Pronostici] {tipo_g} Q.{q_tot_top:.2f}: {', '.join(nomi_top)}",
-                        "Speso (€)": float(imp_top),
-                        "Vinto (€)": 0.0,
-                        "Potenziale (€)": float(vinc_pot_top),
-                        "Stato": "⏳ In corso",
-                        "Dettagli": "~".join(dett_top)
+            mappa_t3 = {x["Etichetta"]: x for x in righe}
+            opz_t3 = list(mappa_t3.keys())
+            def_t3 = opz_t3[:4] if len(opz_t3) >= 4 else opz_t3
+            sel_t3 = st.multiselect("Scegli le giocate da inserire nel sistema (da 3 a 7):", options=opz_t3, default=def_t3, key="multi_t3_sys")
+
+            n_sel = len(sel_t3)
+            if 3 <= n_sel <= 7:
+                righe_sys = []
+                for i_s, lbl in enumerate(sel_t3):
+                    it = mappa_t3[lbl]
+                    c_a, c_b = st.columns([3, 2])
+                    c_a.markdown(f"**{i_s+1}. {it['Partita']}** ➡️ `{it['Giocata da Fare']}` *(Prob: {it['Prob. (%)']}% | {it['Data']})*")
+                    q_mod = c_b.number_input("Quota Sisal:", min_value=1.01, max_value=50.0, value=float(it["Quota Num"]), step=0.05, format="%.2f", key=f"t3_qt_{i_s}_{it['casa']}")
+                    righe_sys.append({
+                        "casa": it["casa"], "trasf": it["trasf"], "code": it["code"],
+                        "Esito": it["Giocata da Fare"], "Quota": float(q_mod), "Data": it["Data"]
                     })
+
+                s1, s2 = st.columns(2)
+                opz_err = [x for x in range(1, n_sel - 1)] if n_sel == 3 else [x for x in range(1, n_sel)]
+                errori_amm = s1.selectbox("Errori ammessi nel sistema:", opz_err, index=0, format_func=lambda x: f"{x} errore ({n_sel - x} su {n_sel})", key="t3_err_sys")
+                imp_col = s2.number_input("Puntata per colonna (€):", min_value=0.5, value=1.0, step=0.5, key="t3_imp_col")
+
+                k_comb = n_sel - errori_amm
+                combinazioni = [c for c in combinations(righe_sys, k_comb)]
+                n_col = len(combinazioni)
+                spesa_tot = round(n_col * imp_col, 2)
+
+                quota_senza_errori = 1.0
+                for m in righe_sys:
+                    quota_senza_errori *= m["Quota"]
+
+                vincite_col = []
+                duplicati_trovati = []
+                for comb in combinazioni:
+                    qc = 1.0
+                    for m in comb:
+                        qc *= m["Quota"]
+                    vincite_col.append(round(imp_col * qc, 2))
+                    dup_c, msg_c = verifica_schedina_esistente([(m["casa"], m["trasf"], m["Esito"]) for m in comb])
+                    if dup_c:
+                        duplicati_trovati.append(msg_c)
+
+                vinc_min_1col = min(vincite_col)
+                vinc_tot_0err = round(sum(vincite_col), 2)
+                diff_be = round(vinc_min_1col - spesa_tot, 2)
+
+                max_err_in_vincita = -1
+                for e_test in range(0, n_sel - 1):
+                    k_test = n_sel - e_test
+                    if k_test < k_comb:
+                        break
+                    col_vinte_test = nCr(k_test, k_comb)
+                    incasso_garantito_test = col_vinte_test * vinc_min_1col
+                    if incasso_garantito_test >= spesa_tot:
+                        max_err_in_vincita = e_test
+
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Colonne & Spesa", f"{n_col} col.", f"{spesa_tot:.2f} € totali")
+                m2.metric("Quota Senza Errori", f"{quota_senza_errori:.2f}", f"0 errori ({n_sel}/{n_sel})")
+                m3.metric("Vincita 0 Errori", f"{vinc_tot_0err:.2f} €", f"{vinc_tot_0err - spesa_tot:+.2f} € netti")
+                m4.metric(f"Vincita con {errori_amm} Err.", f"{vinc_min_1col:.2f} €", f"{diff_be:+.2f} € vs Spesa")
+
+                if max_err_in_vincita >= 1:
+                    st.success(f"✅ **In Vincita fino a {max_err_in_vincita} errore/i:** Con {max_err_in_vincita} errore incassi almeno **{vinc_min_1col:.2f} €** contro **{spesa_tot:.2f} €** spesi. Senza errori (Quota combinata **{quota_senza_errori:.2f}**) incassi **{vinc_tot_0err:.2f} €**!")
+                elif max_err_in_vincita == 0:
+                    st.warning(f"⚠️ **In Vincita solo con 0 errori:** Con {errori_amm} errore recuperi **{vinc_min_1col:.2f} €** su **{spesa_tot:.2f} €** spesi ({diff_be:+.2f} €). Senza errori (Quota combinata **{quota_senza_errori:.2f}**) incassi **{vinc_tot_0err:.2f} €**.")
+                else:
+                    st.error(f"🛑 **Quote troppo basse per questo sistema:** Anche con 0 errori l'incasso ({vinc_tot_0err:.2f} €) non copre la spesa ({spesa_tot:.2f} €). Aumenta le quote o riduci gli errori ammessi.")
+
+                if duplicati_trovati:
+                    st.warning(f"⚠️ Attenzione: {len(duplicati_trovati)} colonna/e risultano già presenti nel registro!")
+
+                with st.expander(f"📄 Dettaglio delle {n_col} Colonne da giocare su Sisal", expanded=False):
+                    for i_c, comb in enumerate(combinazioni, 1):
+                        qc = 1.0
+                        txt_ev = []
+                        for m in comb:
+                            qc *= m["Quota"]
+                            txt_ev.append(f"**{m['casa']}-{m['trasf']}** ({m['Esito']} @ {m['Quota']:.2f})")
+                        vc = round(imp_col * qc, 2)
+                        st.markdown(f"**Colonna #{i_c}** (Quota {qc:.2f} ➡️ **{vc:.2f} €**): " + " + ".join(txt_ev))
+
+                if st.button(f"📌 Salva Sistema ({n_col} Colonne) nel Registro", type="primary", disabled=bool(duplicati_trovati), key="btn_save_t3_sys"):
+                    for i_c, comb in enumerate(combinazioni, 1):
+                        qc = 1.0
+                        dett_c, nomi_c = [], []
+                        for m in comb:
+                            qc *= m["Quota"]
+                            dett_c.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
+                            nomi_c.append(f"{m['casa']}-{m['trasf']} ({m['Esito']})")
+                        st.session_state.registro_spese.append({
+                            "Data": date.today(),
+                            "Pagina": f"Sistema Top60 {k_comb}/{n_sel}",
+                            "Descrizione": f"[Sistema Top60 {k_comb}/{n_sel} Col.{i_c}] Q.{qc:.2f}: {', '.join(nomi_c)}",
+                            "Speso (€)": float(imp_col),
+                            "Vinto (€)": 0.0,
+                            "Potenziale (€)": round(imp_col * qc, 2),
+                            "Stato": "⏳ In corso",
+                            "Dettagli": "~".join(dett_c)
+                        })
                     salva_tutto_su_url()
-                    st.session_state["pronostici_top"] = []
+                    st.session_state["top3_righe_60"] = None
+                    st.success(f"Salvato il sistema da {n_col} colonne nel registro!")
                     st.rerun()
+            elif n_sel > 0:
+                st.info("Seleziona da 3 a 7 partite per sviluppare il sistema.")
         else:
-            st.info("Spunta almeno una casella 'Gioca' a sinistra della tabella per inserire l'importo e salvare.")
-# FINE FILE
+            st.info(f"Nessuna giocata inedita trovata con Probabilità ≥ {min_prob_t3}% nei filtri selezionati.")
