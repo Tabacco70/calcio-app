@@ -474,10 +474,10 @@
     {
       "Data": "2027-01-02",
       "Pagina": "Sistema 3/4",
-      "Descrizione": "[Sistema 3/4 Col.2] Q.10.63: Torino-Venezia (Segno 1), Man City-Tottenham (Under 2.5), Brest-Marseille (Under 2.5)",
-      "Speso (€)": 1.0,
+      "Descrizione": "[Sistema 3/4 Col.2] Q.10.63 Q.10.63: Torino-Venezia (Segno 1), Man City-Tottenham (Under 2.5), Brest-Marseille (Under 2.5)",
+      "Speso (€)": 1.25,
       "Vinto (€)": 0.0,
-      "Potenziale (€)": 10.63,
+      "Potenziale (€)": 13.29,
       "Stato": "⏳ In corso",
       "Dettagli": "I1^Torino^Venezia^Segno 1^02/01 15:00~E0^Man City^Tottenham^Under 2.5^03/01 17:30~F1^Brest^Marseille^Under 2.5^02/01 17:00"
     },
