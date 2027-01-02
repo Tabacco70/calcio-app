@@ -47,13 +47,34 @@ def mostra_sidebar():
                     st.rerun()
 
         st.markdown("---")
-        st.header("⚙️ Impostazioni")
+        st.header("💰 Saldo Conto Gioco")
+        tot_speso_c = sum(float(r.get("Speso (€)", 0.0)) for r in st.session_state.registro_spese)
+        tot_vinto_c = sum(float(r.get("Vinto (€)", 0.0)) for r in st.session_state.registro_spese)
+        netto_storico = round(tot_vinto_c - tot_speso_c, 2)
+
         b_corr = float(st.session_state.get("budget_salvato", 100.0))
+        saldo_attuale_reale = round(b_corr + netto_storico, 2)
+
+        with st.form("form_aggiorna_saldo"):
+            nuovo_saldo = st.number_input(
+                "💳 Saldo Attuale Conto (€):",
+                value=saldo_attuale_reale,
+                step=5.0,
+                format="%.2f"
+            )
+            salva_s_btn = st.form_submit_button("💾 Salva Nuovo Saldo", type="primary")
+            if salva_s_btn:
+                nuovo_budget_base = round(float(nuovo_saldo) - netto_storico, 2)
+                st.session_state["budget_salvato"] = nuovo_budget_base
+                salva_tutto_su_url()
+                st.success(f"Saldo aggiornato a {nuovo_saldo:.2f} €!")
+                st.rerun()
+
+        st.markdown("---")
+        st.header("⚙️ Regole Giocate")
         m_corr = int(st.session_state.get("max_g_salvato", 3))
-        budget = st.number_input("💰 Budget Iniziale (€)", min_value=0.0, value=b_corr, step=10.0, key="sb_budget_in")
         max_giocate_sq = st.number_input("🛑 Max giocate per squadra", min_value=1, max_value=20, value=m_corr, step=1, key="sb_maxg_in")
-        if budget != b_corr or max_giocate_sq != m_corr:
-            st.session_state["budget_salvato"] = float(budget)
+        if max_giocate_sq != m_corr:
             st.session_state["max_g_salvato"] = int(max_giocate_sq)
             salva_tutto_su_url()
 
@@ -72,7 +93,7 @@ def mostra_sidebar():
             spese_export.append(copia)
 
         dati_json = json.dumps({
-            "budget": budget,
+            "budget": float(st.session_state.get("budget_salvato", 100.0)),
             "max_g": max_giocate_sq,
             "api_keys": chiavi,
             "api_key_idx": st.session_state.get("api_key_idx", 0),
@@ -108,4 +129,4 @@ def mostra_sidebar():
                 except Exception as e:
                     st.error(f"File non valido: {e}")
 
-    return budget, max_giocate_sq
+    return float(st.session_state.get("budget_salvato", 100.0)), max_giocate_sq
