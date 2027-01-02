@@ -145,7 +145,8 @@ def _schedina_ha_partita_live(r, ora_now_naive):
                     return True
     return False
 
-def _render_singola_schedina(idx, r, codice_to_camp):
+def _render_singola_schedina(idx, r, codice_to_camp, pfx="sng"):
+    uid = f"{pfx}_{idx}"
     stato_r = r.get("Stato", "⏳ In corso")
     speso_r = float(r.get("Speso (€)", 0.0))
     pot_r = float(r.get("Potenziale (€)", 0.0))
@@ -180,17 +181,17 @@ def _render_singola_schedina(idx, r, codice_to_camp):
         st.success(f"💰 Incassato: **{vinto_r:.2f} €**")
 
     b_v, b_p, b_c = st.columns(3)
-    if b_v.button("✅ Vinta", key=f"win_{idx}"):
+    if b_v.button("✅ Vinta", key=f"win_{uid}"):
         st.session_state.registro_spese[idx]["Stato"] = "✅ VINTA"
         st.session_state.registro_spese[idx]["Vinto (€)"] = float(pot_r)
         salva_tutto_su_url()
         st.rerun()
-    if b_p.button("❌ Persa", key=f"loss_{idx}"):
+    if b_p.button("❌ Persa", key=f"loss_{uid}"):
         st.session_state.registro_spese[idx]["Stato"] = "❌ PERSA"
         st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
         salva_tutto_su_url()
         st.rerun()
-    if b_c.button("⏳ In Corso", key=f"open_{idx}"):
+    if b_c.button("⏳ In Corso", key=f"open_{uid}"):
         st.session_state.registro_spese[idx]["Stato"] = "⏳ In corso"
         st.session_state.registro_spese[idx]["Vinto (€)"] = 0.0
         salva_tutto_su_url()
@@ -198,9 +199,9 @@ def _render_singola_schedina(idx, r, codice_to_camp):
 
     with st.expander("✏️ Modifica Importo, Squadre, Data/Ora o Elimina"):
         m_c1, m_c2, m_c3 = st.columns(3)
-        nuovo_speso = m_c1.number_input("Importo Speso (€)", min_value=0.0, value=speso_r, step=0.5, key=f"sp_{idx}")
-        nuovo_molt = m_c2.number_input("Moltiplicatore", min_value=1.00, value=max(1.00, molt_attuale), step=0.05, format="%.2f", key=f"ml_{idx}")
-        nuovo_vinto = m_c3.number_input("Vinto Incassato (€)", min_value=0.0, value=vinto_r, step=1.0, key=f"vn_{idx}")
+        nuovo_speso = m_c1.number_input("Importo Speso (€)", min_value=0.0, value=speso_r, step=0.5, key=f"sp_{uid}")
+        nuovo_molt = m_c2.number_input("Moltiplicatore", min_value=1.00, value=max(1.00, molt_attuale), step=0.05, format="%.2f", key=f"ml_{uid}")
+        nuovo_vinto = m_c3.number_input("Vinto Incassato (€)", min_value=0.0, value=vinto_r, step=1.0, key=f"vn_{uid}")
 
         nuovi_eventi = []
         if eventi_parsed:
@@ -208,17 +209,17 @@ def _render_singola_schedina(idx, r, codice_to_camp):
             for i_ev, ev_d in enumerate(eventi_parsed):
                 st.caption(f"Partita #{i_ev+1} ({codice_to_camp.get(ev_d['code'], ev_d['code'])})")
                 ec1, ec2 = st.columns(2)
-                n_casa = ec1.text_input("Casa", value=ev_d["casa"], key=f"c_{idx}_{i_ev}")
-                n_trasf = ec2.text_input("Ospite", value=ev_d["trasf"], key=f"t_{idx}_{i_ev}")
+                n_casa = ec1.text_input("Casa", value=ev_d["casa"], key=f"c_{uid}_{i_ev}")
+                n_trasf = ec2.text_input("Ospite", value=ev_d["trasf"], key=f"t_{uid}_{i_ev}")
                 ec3, ec4 = st.columns(2)
                 opz_es = ("Segno 1", "Segno X", "Segno 2", "Over 2.5", "Under 2.5", "Gol (GG)", "NoGol (NG)")
                 idx_es = opz_es.index(ev_d["esito"]) if ev_d["esito"] in opz_es else 0
-                n_esito = ec3.selectbox("Esito", opz_es, index=idx_es, key=f"e_{idx}_{i_ev}")
-                n_ora = ec4.text_input("Data/Ora (GG/MM HH:MM)", value=ev_d["ora"], placeholder="Es. 04/01 18:00", key=f"o_{idx}_{i_ev}")
+                n_esito = ec3.selectbox("Esito", opz_es, index=idx_es, key=f"e_{uid}_{i_ev}")
+                n_ora = ec4.text_input("Data/Ora (GG/MM HH:MM)", value=ev_d["ora"], placeholder="Es. 04/01 18:00", key=f"o_{uid}_{i_ev}")
                 nuovi_eventi.append({"code": ev_d["code"], "casa": n_casa.strip(), "trasf": n_trasf.strip(), "esito": n_esito, "ora": n_ora.strip()})
 
         c_act1, c_act2 = st.columns(2)
-        if c_act1.button("💾 Salva Modifiche", type="primary", key=f"save_all_{idx}"):
+        if c_act1.button("💾 Salva Modifiche", type="primary", key=f"save_all_{uid}"):
             if not str(r.get("Descrizione", "")).startswith("[Sistema"):
                 for old_ev in eventi_parsed:
                     kc_old, kt_old = chiave_giocata(old_ev["casa"], old_ev["esito"]), chiave_giocata(old_ev["trasf"], old_ev["esito"])
@@ -249,7 +250,7 @@ def _render_singola_schedina(idx, r, codice_to_camp):
             st.success("Schedina aggiornata!")
             st.rerun()
 
-        if c_act2.button("🗑️ Elimina Definitivamente", key=f"d_{idx}"):
+        if c_act2.button("🗑️ Elimina Definitivamente", key=f"d_{uid}"):
             st.session_state.registro_spese.pop(idx)
             salva_tutto_su_url()
             st.rerun()
@@ -475,7 +476,7 @@ def mostra_tab4():
 
         codice_to_camp = {v["code"]: k for k, v in CAMPIONATI.items()}
 
-        for cat, tipo_b, items in blocchi_classificati:
+        for pos_b, (cat, tipo_b, items) in enumerate(blocchi_classificati):
             if stato_filtro_vis.startswith("🔴") and cat != "LIVE": continue
             if stato_filtro_vis.startswith("⏳") and cat != "ATTESA": continue
             if stato_filtro_vis.startswith("🏁") and cat != "CHIUSE": continue
@@ -483,7 +484,7 @@ def mostra_tab4():
             if tipo_b == "SINGOLA":
                 idx, r = items[0]
                 with st.container(border=True):
-                    _render_singola_schedina(idx, r, codice_to_camp)
+                    _render_singola_schedina(idx, r, codice_to_camp, pfx=f"sng_{pos_b}")
             else:
                 speso_sys = sum(float(x[1].get("Speso (€)", 0.0)) for x in items)
                 vinto_sys = sum(float(x[1].get("Vinto (€)", 0.0)) for x in items)
@@ -508,8 +509,8 @@ def mostra_tab4():
                     st.markdown(f"💶 Speso Totale: **{speso_sys:.2f} €** | 💰 Incassato: **{vinto_sys:.2f} €** | 🎯 Vincita Max: **{pot_sys:.2f} €**")
 
                     with st.expander(f"📂 Vedi / Gestisci le {len(items)} Colonne del Sistema", expanded=False):
-                        for idx_c, r_c in items:
+                        for pos_c, (idx_c, r_c) in enumerate(items):
                             st.markdown("---")
-                            _render_singola_schedina(idx_c, r_c, codice_to_camp)
+                            _render_singola_schedina(idx_c, r_c, codice_to_camp, pfx=f"sys_{pos_b}_{pos_c}")
     else:
         st.info("Nessuna giocata salvata finora.")
