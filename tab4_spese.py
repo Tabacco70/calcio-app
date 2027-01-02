@@ -6,12 +6,16 @@ from risultati_engine import chiave_match, riapri_schedine_con_partita, controll
 from schedina_card import render_singola_schedina
 
 def _parse_dt_partita(ora_str, anno_rif):
-    if not ora_str or "/" not in ora_str: return None
-    try: return datetime.strptime(f"{ora_str.strip()}/{anno_rif}", "%d/%m %H:%M/%Y")
-    except: return None
+    if not ora_str or "/" not in ora_str:
+        return None
+    try:
+        return datetime.strptime(f"{ora_str.strip()}/{anno_rif}", "%d/%m %H:%M/%Y")
+    except:
+        return None
 
 def _schedina_ha_partita_live(r, ora_now_naive):
-    if r.get("Stato") != "⏳ In corso": return False
+    if r.get("Stato") != "⏳ In corso":
+        return False
     for ev in str(r.get("Dettagli", "")).strip().split("~"):
         parti = ev.split("^")
         if len(parti) >= 5 and parti[4]:
@@ -61,8 +65,10 @@ def mostra_tab4():
                 stato_live = "⏳ In programma"
                 if pm["dt"]:
                     diff_m = (ora_now_naive - pm["dt"]).total_seconds() / 60.0
-                    if 0 <= diff_m <= 125: stato_live = "🔴 **IN CORSO ORA**"
-                    elif diff_m > 125: stato_live = "🏁 **Terminata (attesa risultato)**"
+                    if 0 <= diff_m <= 125:
+                        stato_live = "🔴 **IN CORSO ORA**"
+                    elif diff_m > 125:
+                        stato_live = "🏁 **Terminata (attesa risultato)**"
                 ora_b = f"`{pm['ora']}`" if pm["ora"] else "`Orario N/D`"
                 st.markdown(f"• {stato_live} | 🕒 {ora_b} — **{pm['casa']} vs {pm['trasf']}** *(Giocato: `{', '.join(sorted(pm['esiti']))}`)*")
         else:
@@ -80,7 +86,8 @@ def mostra_tab4():
                 nuova_ora = f"{d_in.strftime('%d/%m')} {t_in.strftime('%H:%M')}"
                 for r in st.session_state.registro_spese:
                     dett = str(r.get("Dettagli", "")).strip()
-                    if not dett: continue
+                    if not dett:
+                        continue
                     nuovi_ev, mod = [], False
                     for ev in dett.split("~"):
                         parti = ev.split("^")
@@ -89,7 +96,8 @@ def mostra_tab4():
                             mod = True
                         else:
                             nuovi_ev.append(ev)
-                    if mod: r["Dettagli"] = "~".join(nuovi_ev)
+                    if mod:
+                        r["Dettagli"] = "~".join(nuovi_ev)
                 salva_tutto_su_url()
                 st.success(f"Orario `{nuova_ora}` salvato!")
                 st.rerun()
@@ -169,5 +177,3 @@ def mostra_tab4():
         blocchi_vis.append(("SISTEMA", gruppo_sys))
 
     blocchi_class, cnt_live, cnt_attesa, cnt_chiuse = [], 0, 0, 0
-    for tipo_b, items in reversed(blocchi_vis):
-        if any(_schedina_ha_partita_live(x[1], ora_now_naive) for x in items):
