@@ -216,45 +216,55 @@ with tab_crea:
             for orario_dup, qta_dup in Counter(orari_scelti).items():
                 if qta_dup >= 3:
                     st.warning(f"⚠️ **Attenzione Orari Ravvicinati:** {qta_dup} partite iniziano tutte alle **`{orario_dup}`**.")
-
             if sviluppo_modo.startswith("🤖"):
-                n_max_m = st.slider("Quante partite inserire nella Multipla (ordinate per probabilità):", 2, min(8, len(righe_attive)), min(4, len(righe_attive)), key="sl_n_mult_a3")
-                sc_mult = righe_attive[:n_max_m]
-                qt_m, pr_m = 1.0, 1.0
-                for m in sc_mult:
-                    qt_m *= m["Quota"]
-                    pr_m *= (m["Prob"] / 100.0)
-                pm_tot = pr_m * 100.0
-                punt_k, _ = calcola_kelly(pm_tot, qt_m, budget_attuale)
-                st.info(f"Quota Totale Multipla ({len(sc_mult)} partite): **{qt_m:.2f}** | Probabilità: **{pm_tot:.1f}%** | Kelly: **{punt_k:.2f} €**")
-                for idx_m, m in enumerate(sc_mult, 1):
-                    st.markdown(f"• **{idx_m}. {m['casa']} vs {m['trasf']}** ➡️ `{m['Esito']}` @ **{m['Quota']:.2f}** ({m['Profilo']})")
-                imp_m = st.number_input("Importo Multipla (€):", min_value=0.5, value=max(1.0, punt_k), step=0.5, key="imp_a3_mult")
-                dup_m, msg_dup_m = verifica_schedina_esistente([(m["casa"], m["trasf"], m["Esito"]) for m in sc_mult])
-                if dup_m: st.warning(f"⚠️ {msg_dup_m}")
-                if st.button("📌 Salva Multipla nel Registro", type="primary", disabled=dup_m, key="save_a3_mult"):
-                    dett_l, nomi_l = [], []
+                if len(righe_attive) < 2:
+                    st.info("Servono almeno 2 partite incluse per generare una Multipla.")
+                else:
+                    max_m = min(8, len(righe_attive))
+                    if max_m > 2:
+                        n_max_m = st.slider("Quante partite inserire nella Multipla (ordinate per probabilità):", 2, max_m, min(4, max_m), key="sl_n_mult_a3")
+                    else:
+                        n_max_m = 2
+                    sc_mult = righe_attive[:n_max_m]
+                    qt_m, pr_m = 1.0, 1.0
                     for m in sc_mult:
-                        kc, kt = chiave_giocata(m["casa"], m["Esito"]), chiave_giocata(m["trasf"], m["Esito"])
-                        st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
-                        st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
-                        dett_l.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
-                        nomi_l.append(f"{m['casa']}-{m['trasf']} ({m['Esito']})")
-                    st.session_state.registro_spese.append({
-                        "Data": date.today(), "Pagina": "Multipla Auto",
-                        "Descrizione": f"[Multipla Auto] Multipla ({len(sc_mult)}) Q.{qt_m:.2f}: {', '.join(nomi_l)}",
-                        "Speso (€)": float(imp_m), "Vinto (€)": 0.0,
-                        "Potenziale (€)": round(imp_m * qt_m, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_l)
-                    })
-                    salva_tutto_su_url()
-                    st.session_state["lista_all3_giocate"] = []
-                    st.success("Multipla salvata!")
-                    st.rerun()
+                        qt_m *= m["Quota"]
+                        pr_m *= (m["Prob"] / 100.0)
+                    pm_tot = pr_m * 100.0
+                    punt_k, _ = calcola_kelly(pm_tot, qt_m, budget_attuale)
+                    st.info(f"Quota Totale Multipla ({len(sc_mult)} partite): **{qt_m:.2f}** | Probabilità: **{pm_tot:.1f}%** | Kelly: **{punt_k:.2f} €**")
+                    for idx_m, m in enumerate(sc_mult, 1):
+                        st.markdown(f"• **{idx_m}. {m['casa']} vs {m['trasf']}** ➡️ `{m['Esito']}` @ **{m['Quota']:.2f}** ({m['Profilo']})")
+                    imp_m = st.number_input("Importo Multipla (€):", min_value=0.5, value=max(1.0, punt_k), step=0.5, key="imp_a3_mult")
+                    dup_m, msg_dup_m = verifica_schedina_esistente([(m["casa"], m["trasf"], m["Esito"]) for m in sc_mult])
+                    if dup_m: st.warning(f"⚠️ {msg_dup_m}")
+                    if st.button("📌 Salva Multipla nel Registro", type="primary", disabled=dup_m, key="save_a3_mult"):
+                        dett_l, nomi_l = [], []
+                        for m in sc_mult:
+                            kc, kt = chiave_giocata(m["casa"], m["Esito"]), chiave_giocata(m["trasf"], m["Esito"])
+                            st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                            st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
+                            dett_l.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
+                            nomi_l.append(f"{m['casa']}-{m['trasf']} ({m['Esito']})")
+                        st.session_state.registro_spese.append({
+                            "Data": date.today(), "Pagina": "Multipla Auto",
+                            "Descrizione": f"[Multipla Auto] Multipla ({len(sc_mult)}) Q.{qt_m:.2f}: {', '.join(nomi_l)}",
+                            "Speso (€)": float(imp_m), "Vinto (€)": 0.0,
+                            "Potenziale (€)": round(imp_m * qt_m, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_l)
+                        })
+                        salva_tutto_su_url()
+                        st.session_state["lista_all3_giocate"] = []
+                        st.success("Multipla salvata!")
+                        st.rerun()
             else:
                 if len(righe_attive) < 3:
                     st.info("Servono almeno 3 partite incluse per sviluppare il Sistema.")
                 else:
-                    n_sys_use = st.slider("Quante partite usare per il Sistema (prime per probabilità):", 3, min(7, len(righe_attive)), min(4, len(righe_attive)), key="sl_n_sys_a3")
+                    max_s = min(7, len(righe_attive))
+                    if max_s > 3:
+                        n_sys_use = st.slider("Quante partite usare per il Sistema (prime per probabilità):", 3, max_s, min(4, max_s), key="sl_n_sys_a3")
+                    else:
+                        n_sys_use = 3
                     sc_sys = righe_attive[:n_sys_use]
                     s_col1, s_col2 = st.columns(2)
                     opz_err = [x for x in range(1, n_sys_use - 1)] if n_sys_use == 3 else [x for x in range(1, n_sys_use)]
