@@ -464,10 +464,10 @@
     {
       "Data": "2027-01-02",
       "Pagina": "Sistema 3/4",
-      "Descrizione": "[Sistema 3/4 Col.1] Q.14.17: Torino-Venezia (Segno 1), Man City-Tottenham (Under 2.5), Levante-Valencia (Segno 2)",
-      "Speso (€)": 1.0,
+      "Descrizione": "[Sistema 3/4 Col.1] Q.14.17 Q.14.17: Torino-Venezia (Segno 1), Man City-Tottenham (Under 2.5), Levante-Valencia (Segno 2)",
+      "Speso (€)": 1.25,
       "Vinto (€)": 0.0,
-      "Potenziale (€)": 14.17,
+      "Potenziale (€)": 17.71,
       "Stato": "⏳ In corso",
       "Dettagli": "I1^Torino^Venezia^Segno 1^02/01 15:00~E0^Man City^Tottenham^Under 2.5^03/01 17:30~SP1^Levante^Valencia^Segno 2^02/01 16:15"
     },
