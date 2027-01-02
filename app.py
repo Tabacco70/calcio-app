@@ -65,9 +65,10 @@ with tab_mano:
 
 with tab_bilancio:
     mostra_tab4()
+
 with tab_crea:
     st.subheader("🎯 Estrazione Automatica Giocate Non Ancora Fatte")
-    st.caption("Estrae in automatico tutte le partite inedite nei profili 🟢 Prudente, 🟡 Equilibrato e 🔴 Quota Alta, ti fa modificare le quote e sviluppa subito Multiple e Sistemi.")
+    st.caption("Estrae in automatico tutte le partite inedite divise per livello (🟢 Prudente, 🟡 Equilibrato, 🔴 Quota Alta) senza mai mischiarle.")
 
     max_g_sys = max_giocate_sq if type(max_giocate_sq) is int else 3
     dati_sys = {}
@@ -170,6 +171,7 @@ with tab_crea:
                 lista_all3.sort(key=lambda x: x["p_num"], reverse=True)
                 st.session_state["lista_all3_giocate"] = lista_all3
                 st.session_state["rem_sys"] = rem_u
+
     if st.session_state.get("lista_all3_giocate"):
         lista_v = st.session_state["lista_all3_giocate"]
         cnt_v = sum(1 for x in lista_v if x["Profilo"] == "🟢 Prudente")
@@ -209,114 +211,122 @@ with tab_crea:
 
         if righe_attive:
             st.markdown("---")
-            st.markdown("### 2. Sviluppo Automatico delle Giocate")
-            sviluppo_modo = st.radio("Scegli il formato di sviluppo:", ("🎯 Sistema a Correzione d'Errore (3 su 4)", "🤖 Multipla Automatica"), horizontal=True, key="rad_sviluppo_a3")
+            st.markdown("### 2. Sviluppo Separato per Livello (Mai Mischiati)")
+            sviluppo_modo = st.radio("Scegli il formato di sviluppo:", ("🎯 Sistema a Correzione d'Errore (es. 3 su 4)", "🤖 Multipla Automatica"), horizontal=True, key="rad_sviluppo_a3")
 
-            orari_scelti = [x["Data"] for x in righe_attive[:4] if x.get("Data")]
-            for orario_dup, qta_dup in Counter(orari_scelti).items():
-                if qta_dup >= 3:
-                    st.warning(f"⚠️ **Attenzione Orari Ravvicinati:** {qta_dup} partite iniziano tutte alle **`{orario_dup}`**.")
-            if sviluppo_modo.startswith("🤖"):
-                if len(righe_attive) < 2:
-                    st.info("Servono almeno 2 partite incluse per generare una Multipla.")
-                else:
-                    max_m = min(8, len(righe_attive))
-                    if max_m > 2:
-                        n_max_m = st.slider("Quante partite inserire nella Multipla (ordinate per probabilità):", 2, max_m, min(4, max_m), key="sl_n_mult_a3")
+            livelli_ordinati = ("🟢 Prudente", "🟡 Equilibrato", "🔴 Quota Alta")
+            for idx_liv, liv_nome in enumerate(livelli_ordinati):
+                righe_liv = [x for x in righe_attive if x["Profilo"] == liv_nome]
+                if not righe_liv:
+                    continue
+
+                with st.expander(f"{liv_nome} — {len(righe_liv)} partite disponibili", expanded=True):
+                    orari_scelti = [x["Data"] for x in righe_liv[:4] if x.get("Data")]
+                    for orario_dup, qta_dup in Counter(orari_scelti).items():
+                        if qta_dup >= 3:
+                            st.warning(f"⚠️ **Attenzione Orari Ravvicinati:** {qta_dup} partite iniziano tutte alle **`{orario_dup}`**.")
+
+                    if sviluppo_modo.startswith("🤖"):
+                        if len(righe_liv) < 2:
+                            st.info(f"Servono almeno 2 partite nel livello {liv_nome} per generare una Multipla.")
+                        else:
+                            max_m = min(8, len(righe_liv))
+                            if max_m > 2:
+                                n_max_m = st.slider(f"Numero partite Multipla ({liv_nome}):", 2, max_m, min(4, max_m), key=f"sl_m_{idx_liv}")
+                            else:
+                                n_max_m = 2
+                            sc_mult = righe_liv[:n_max_m]
+                            qt_m, pr_m = 1.0, 1.0
+                            for m in sc_mult:
+                                qt_m *= m["Quota"]
+                                pr_m *= (m["Prob"] / 100.0)
+                            pm_tot = pr_m * 100.0
+                            punt_k, _ = calcola_kelly(pm_tot, qt_m, budget_attuale)
+                            st.info(f"Quota Totale ({len(sc_mult)} partite): **{qt_m:.2f}** | Probabilità: **{pm_tot:.1f}%** | Kelly: **{punt_k:.2f} €**")
+                            for idx_m, m in enumerate(sc_mult, 1):
+                                st.markdown(f"• **{idx_m}. {m['casa']} vs {m['trasf']}** ➡️ `{m['Esito']}` @ **{m['Quota']:.2f}**")
+                            imp_m = st.number_input(f"Importo Multipla {liv_nome} (€):", min_value=0.5, value=max(1.0, punt_k), step=0.5, key=f"imp_m_{idx_liv}")
+                            dup_m, msg_dup_m = verifica_schedina_esistente([(m["casa"], m["trasf"], m["Esito"]) for m in sc_mult])
+                            if dup_m: st.warning(f"⚠️ {msg_dup_m}")
+                            if st.button(f"📌 Salva Multipla {liv_nome}", type="primary", disabled=dup_m, key=f"save_m_{idx_liv}"):
+                                dett_l, nomi_l = [], []
+                                for m in sc_mult:
+                                    kc, kt = chiave_giocata(m["casa"], m["Esito"]), chiave_giocata(m["trasf"], m["Esito"])
+                                    st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                                    st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
+                                    dett_l.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
+                                    nomi_l.append(f"{m['casa']}-{m['trasf']} ({m['Esito']})")
+                                st.session_state.registro_spese.append({
+                                    "Data": date.today(), "Pagina": f"Multipla {liv_nome}",
+                                    "Descrizione": f"[Multipla {liv_nome}] ({len(sc_mult)}) Q.{qt_m:.2f}: {', '.join(nomi_l)}",
+                                    "Speso (€)": float(imp_m), "Vinto (€)": 0.0,
+                                    "Potenziale (€)": round(imp_m * qt_m, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_l)
+                                })
+                                salva_tutto_su_url()
+                                st.session_state["lista_all3_giocate"] = []
+                                st.success(f"Multipla {liv_nome} salvata!")
+                                st.rerun()
                     else:
-                        n_max_m = 2
-                    sc_mult = righe_attive[:n_max_m]
-                    qt_m, pr_m = 1.0, 1.0
-                    for m in sc_mult:
-                        qt_m *= m["Quota"]
-                        pr_m *= (m["Prob"] / 100.0)
-                    pm_tot = pr_m * 100.0
-                    punt_k, _ = calcola_kelly(pm_tot, qt_m, budget_attuale)
-                    st.info(f"Quota Totale Multipla ({len(sc_mult)} partite): **{qt_m:.2f}** | Probabilità: **{pm_tot:.1f}%** | Kelly: **{punt_k:.2f} €**")
-                    for idx_m, m in enumerate(sc_mult, 1):
-                        st.markdown(f"• **{idx_m}. {m['casa']} vs {m['trasf']}** ➡️ `{m['Esito']}` @ **{m['Quota']:.2f}** ({m['Profilo']})")
-                    imp_m = st.number_input("Importo Multipla (€):", min_value=0.5, value=max(1.0, punt_k), step=0.5, key="imp_a3_mult")
-                    dup_m, msg_dup_m = verifica_schedina_esistente([(m["casa"], m["trasf"], m["Esito"]) for m in sc_mult])
-                    if dup_m: st.warning(f"⚠️ {msg_dup_m}")
-                    if st.button("📌 Salva Multipla nel Registro", type="primary", disabled=dup_m, key="save_a3_mult"):
-                        dett_l, nomi_l = [], []
-                        for m in sc_mult:
-                            kc, kt = chiave_giocata(m["casa"], m["Esito"]), chiave_giocata(m["trasf"], m["Esito"])
-                            st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
-                            st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
-                            dett_l.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
-                            nomi_l.append(f"{m['casa']}-{m['trasf']} ({m['Esito']})")
-                        st.session_state.registro_spese.append({
-                            "Data": date.today(), "Pagina": "Multipla Auto",
-                            "Descrizione": f"[Multipla Auto] Multipla ({len(sc_mult)}) Q.{qt_m:.2f}: {', '.join(nomi_l)}",
-                            "Speso (€)": float(imp_m), "Vinto (€)": 0.0,
-                            "Potenziale (€)": round(imp_m * qt_m, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_l)
-                        })
-                        salva_tutto_su_url()
-                        st.session_state["lista_all3_giocate"] = []
-                        st.success("Multipla salvata!")
-                        st.rerun()
-            else:
-                if len(righe_attive) < 3:
-                    st.info("Servono almeno 3 partite incluse per sviluppare il Sistema.")
-                else:
-                    max_s = min(7, len(righe_attive))
-                    if max_s > 3:
-                        n_sys_use = st.slider("Quante partite usare per il Sistema (prime per probabilità):", 3, max_s, min(4, max_s), key="sl_n_sys_a3")
-                    else:
-                        n_sys_use = 3
-                    sc_sys = righe_attive[:n_sys_use]
-                    s_col1, s_col2 = st.columns(2)
-                    opz_err = [x for x in range(1, n_sys_use - 1)] if n_sys_use == 3 else [x for x in range(1, n_sys_use)]
-                    errori_ammessi = s_col1.selectbox("Errori ammessi:", opz_err, index=0, format_func=lambda x: f"{x} errore ({n_sys_use - x} su {n_sys_use})", key="err_sys_a3")
-                    imp_colonna = s_col2.number_input("Puntata per colonna (€):", min_value=0.5, value=1.0, step=0.5, key="imp_col_sys_a3")
+                        if len(righe_liv) < 3:
+                            st.info(f"Servono almeno 3 partite nel livello {liv_nome} per sviluppare un Sistema.")
+                        else:
+                            max_s = min(7, len(righe_liv))
+                            if max_s > 3:
+                                n_sys_use = st.slider(f"Numero partite Sistema ({liv_nome}):", 3, max_s, min(4, max_s), key=f"sl_s_{idx_liv}")
+                            else:
+                                n_sys_use = 3
+                            sc_sys = righe_liv[:n_sys_use]
+                            s_col1, s_col2 = st.columns(2)
+                            opz_err = [x for x in range(1, n_sys_use - 1)] if n_sys_use == 3 else [x for x in range(1, n_sys_use)]
+                            errori_ammessi = s_col1.selectbox("Errori ammessi:", opz_err, index=0, format_func=lambda x: f"{x} errore ({n_sys_use - x} su {n_sys_use})", key=f"err_s_{idx_liv}")
+                            imp_colonna = s_col2.number_input("Puntata per colonna (€):", min_value=0.5, value=1.0, step=0.5, key=f"imp_s_{idx_liv}")
 
-                    k_comb = n_sys_use - errori_ammessi
-                    combinazioni = [c for c in combinations(sc_sys, k_comb)]
-                    n_colonne = len(combinazioni)
-                    spesa_totale = round(n_colonne * imp_colonna, 2)
+                            k_comb = n_sys_use - errori_ammessi
+                            combinazioni = [c for c in combinations(sc_sys, k_comb)]
+                            n_colonne = len(combinazioni)
+                            spesa_totale = round(n_colonne * imp_colonna, 2)
 
-                    vincite_colonne = []
-                    for comb in combinazioni:
-                        q_c = 1.0
-                        for m in comb: q_c *= m["Quota"]
-                        vincite_colonne.append(round(imp_colonna * q_c, 2))
+                            vincite_colonne = []
+                            for comb in combinazioni:
+                                q_c = 1.0
+                                for m in comb: q_c *= m["Quota"]
+                                vincite_colonne.append(round(imp_colonna * q_c, 2))
 
-                    vinc_min, vinc_max = min(vincite_colonne), round(sum(vincite_colonne), 2)
-                    diff_breakeven = round(vinc_min - spesa_totale, 2)
+                            vinc_min, vinc_max = min(vincite_colonne), round(sum(vincite_colonne), 2)
+                            diff_breakeven = round(vinc_min - spesa_totale, 2)
 
-                    m1, m2, m3, m4 = st.columns(4)
-                    m1.metric("Colonne", f"{n_colonne}", f"{k_comb} su {n_sys_use}")
-                    m2.metric("Spesa Totale", f"{spesa_totale:.2f} €", f"{imp_colonna:.2f} € / col.")
-                    m3.metric("Vincita Min (1 col.)", f"{vinc_min:.2f} €", f"{diff_breakeven:+.2f} € vs Spesa")
-                    m4.metric("Vincita Max", f"{vinc_max:.2f} €", "0 errori")
+                            m1, m2, m3, m4 = st.columns(4)
+                            m1.metric("Colonne", f"{n_colonne}", f"{k_comb} su {n_sys_use}")
+                            m2.metric("Spesa Totale", f"{spesa_totale:.2f} €", f"{imp_colonna:.2f} € / col.")
+                            m3.metric("Vincita Min (1 col.)", f"{vinc_min:.2f} €", f"{diff_breakeven:+.2f} € vs Spesa")
+                            m4.metric("Vincita Max", f"{vinc_max:.2f} €", "0 errori")
 
-                    with st.expander(f"📄 Visualizza le {n_colonne} Colonne da giocare su Sisal", expanded=True):
-                        for i_c, comb in enumerate(combinazioni, 1):
-                            q_c = 1.0
-                            testo_ev = []
-                            for m in comb:
-                                q_c *= m["Quota"]
-                                testo_ev.append(f"**{m['casa']}-{m['trasf']}** ({m['Esito']} @ {m['Quota']:.2f})")
-                            v_c = round(imp_colonna * q_c, 2)
-                            esito_cop = "✅ Ripaga" if v_c >= spesa_totale else "⚠️ Sotto spesa"
-                            st.markdown(f"**Colonna #{i_c}** (Quota {q_c:.2f} ➡️ **{v_c:.2f} €** - {esito_cop}): " + " + ".join(testo_ev))
+                            for i_c, comb in enumerate(combinazioni, 1):
+                                q_c = 1.0
+                                testo_ev = []
+                                for m in comb:
+                                    q_c *= m["Quota"]
+                                    testo_ev.append(f"**{m['casa']}-{m['trasf']}** ({m['Esito']} @ {m['Quota']:.2f})")
+                                v_c = round(imp_colonna * q_c, 2)
+                                esito_cop = "✅ Ripaga" if v_c >= spesa_totale else "⚠️ Sotto spesa"
+                                st.markdown(f"**Colonna #{i_c}** (Quota {q_c:.2f} ➡️ **{v_c:.2f} €** - {esito_cop}): " + " + ".join(testo_ev))
 
-                    if st.button(f"📌 Salva tutte le {n_colonne} Colonne nel Registro", type="primary", key="btn_salva_sys_a3"):
-                        for i_c, comb in enumerate(combinazioni, 1):
-                            q_c = 1.0
-                            dett_c, nomi_c = [], []
-                            for m in comb:
-                                q_c *= m["Quota"]
-                                dett_c.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
-                                nomi_c.append(f"{m['casa']}-{m['trasf']} ({m['Esito']})")
-                            st.session_state.registro_spese.append({
-                                "Data": date.today(), "Pagina": f"Sistema {k_comb}/{n_sys_use}",
-                                "Descrizione": f"[Sistema {k_comb}/{n_sys_use} Col.{i_c}] Q.{q_c:.2f}: {', '.join(nomi_c)}",
-                                "Speso (€)": float(imp_colonna), "Vinto (€)": 0.0,
-                                "Potenziale (€)": round(imp_colonna * q_c, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_c)
-                            })
-                        salva_tutto_su_url()
-                        st.session_state["lista_all3_giocate"] = []
-                        st.success(f"Salvate tutte le {n_colonne} colonne del sistema!")
-                        st.rerun()
+                            if st.button(f"📌 Salva Sistema {liv_nome} ({n_colonne} Colonne)", type="primary", key=f"save_s_{idx_liv}"):
+                                for i_c, comb in enumerate(combinazioni, 1):
+                                    q_c = 1.0
+                                    dett_c, nomi_c = [], []
+                                    for m in comb:
+                                        q_c *= m["Quota"]
+                                        dett_c.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
+                                        nomi_c.append(f"{m['casa']}-{m['trasf']} ({m['Esito']})")
+                                    st.session_state.registro_spese.append({
+                                        "Data": date.today(), "Pagina": f"Sistema {liv_nome} {k_comb}/{n_sys_use}",
+                                        "Descrizione": f"[Sistema {liv_nome} {k_comb}/{n_sys_use} Col.{i_c}] Q.{q_c:.2f}: {', '.join(nomi_c)}",
+                                        "Speso (€)": float(imp_colonna), "Vinto (€)": 0.0,
+                                        "Potenziale (€)": round(imp_colonna * q_c, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_c)
+                                    })
+                                salva_tutto_su_url()
+                                st.session_state["lista_all3_giocate"] = []
+                                st.success(f"Sistema {liv_nome} salvato!")
+                                st.rerun()
+
