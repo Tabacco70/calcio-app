@@ -242,7 +242,6 @@ with tab_crea:
 
                             if st.button(f"📌 Salva Tutte le {len(tutte_comb_m)} Schedine ({liv_nome}) nel Registro", type="primary", key=f"save_all_m_{idx_liv}"):
                                 salvate_cnt = 0
-                                partite_contate = set()
                                 for idx_b, sc_mult in enumerate(tutte_comb_m, 1):
                                     dup_m, _ = verifica_schedina_esistente([(m["casa"], m["trasf"], m["Esito"]) for m in sc_mult])
                                     if dup_m:
@@ -251,7 +250,9 @@ with tab_crea:
                                     dett_l, nomi_l = [], []
                                     for m in sc_mult:
                                         qt_m *= m["Quota"]
-                                        partite_contate.add((m["casa"], m["trasf"], m["Esito"]))
+                                        kc, kt = chiave_giocata(m["casa"], m["Esito"]), chiave_giocata(m["trasf"], m["Esito"])
+                                        st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                                        st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
                                         dett_l.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
                                         nomi_l.append(f"{m['casa']}-{m['trasf']} ({m['Esito']})")
                                     st.session_state.registro_spese.append({
@@ -262,13 +263,8 @@ with tab_crea:
                                     })
                                     salvate_cnt += 1
 
-                                for c_u, t_u, es_u in partite_contate:
-                                    kc, kt = chiave_giocata(c_u, es_u), chiave_giocata(t_u, es_u)
-                                    st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
-                                    st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
-
                                 salva_tutto_su_url()
-                                st.success(f"Salvate {salvate_cnt} schedine nel registro (contate 1 sola volta per squadra)!")
+                                st.success(f"Salvate {salvate_cnt} schedine nel registro!")
                                 st.rerun()
 
                             for idx_b, sc_mult in enumerate(tutte_comb_m, 1):
@@ -323,13 +319,14 @@ with tab_crea:
                                 st.markdown(f"**Colonna #{i_c}** (Quota {q_c:.2f} ➡️ **{v_c:.2f} €** - {esito_cop}): " + " + ".join(testo_ev))
 
                             if st.button(f"📌 Salva Tutte le {n_colonne} Colonne ({liv_nome}) nel Registro", type="primary", key=f"save_s_{idx_liv}"):
-                                partite_contate_sys = set()
                                 for i_c, comb in enumerate(combinazioni, 1):
                                     q_c = 1.0
                                     dett_c, nomi_c = [], []
                                     for m in comb:
                                         q_c *= m["Quota"]
-                                        partite_contate_sys.add((m["casa"], m["trasf"], m["Esito"]))
+                                        kc, kt = chiave_giocata(m["casa"], m["Esito"]), chiave_giocata(m["trasf"], m["Esito"])
+                                        st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
+                                        st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
                                         dett_c.append(f"{m['code']}^{m['casa']}^{m['trasf']}^{m['Esito']}^{m['Data']}")
                                         nomi_c.append(f"{m['casa']}-{m['trasf']} ({m['Esito']})")
                                     st.session_state.registro_spese.append({
@@ -339,7 +336,6 @@ with tab_crea:
                                         "Potenziale (€)": round(imp_colonna * q_c, 2), "Stato": "⏳ In corso", "Dettagli": "~".join(dett_c)
                                     })
 
-                                for c_u, t_u, es_u in partite_contate_sys:
-                                    kc, kt = chiave_giocata(c_u, es_u), chiave_giocata(t_u, es_u)
-                                    st.session_state.storico_squadre[kc] = st.session_state.storico_squadre.get(kc, 0) + 1
-                                    st.session_state.storico_squadre[kt] = st.session_state.storico_squadre.get(kt, 0) + 1
+                                salva_tutto_su_url()
+                                st.success(f"Salvate tutte le {n_colonne} colonne del sistema {liv_nome}!")
+                                st.rerun()
