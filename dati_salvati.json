@@ -530,6 +530,76 @@
       "Potenziale (€)": 10.15,
       "Stato": "⏳ In corso",
       "Dettagli": "SP2^Las Palmas^Tenerife^Segno 1^03/01 18:30~I1^Cagliari^Genoa^Segno X^02/01 12:30"
+    },
+    {
+      "Data": "2027-01-02",
+      "Pagina": "Sistema Top60 6/7",
+      "Descrizione": "[Sistema Top60 6/7 Col.1] Q.22.56: Cagliari-Genoa (NoGol (NG)), Arsenal-Ipswich (Over 2.5), Troyes-Rennes (Gol (GG)), Nott'm Forest-Fulham (NoGol (NG)), Brighton-Man United (NoGol (NG)), Como-Lecce (Segno 1)",
+      "Speso (€)": 0.75,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 16.92,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Cagliari^Genoa^NoGol (NG)^02/01 12:30~E0^Arsenal^Ipswich^Over 2.5^02/01 16:00~F1^Troyes^Rennes^Gol (GG)^02/01 21:00~E0^Nott'm Forest^Fulham^NoGol (NG)^02/01 16:00~E0^Brighton^Man United^NoGol (NG)^02/01 13:30~I1^Como^Lecce^Segno 1^03/01 15:00"
+    },
+    {
+      "Data": "2027-01-02",
+      "Pagina": "Sistema Top60 6/7",
+      "Descrizione": "[Sistema Top60 6/7 Col.2] Q.27.66: Cagliari-Genoa (NoGol (NG)), Arsenal-Ipswich (Over 2.5), Troyes-Rennes (Gol (GG)), Nott'm Forest-Fulham (NoGol (NG)), Brighton-Man United (NoGol (NG)), Chelsea-Newcastle (Gol (GG))",
+      "Speso (€)": 0.75,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 20.74,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Cagliari^Genoa^NoGol (NG)^02/01 12:30~E0^Arsenal^Ipswich^Over 2.5^02/01 16:00~F1^Troyes^Rennes^Gol (GG)^02/01 21:00~E0^Nott'm Forest^Fulham^NoGol (NG)^02/01 16:00~E0^Brighton^Man United^NoGol (NG)^02/01 13:30~E0^Chelsea^Newcastle^Gol (GG)^03/01 15:00"
+    },
+    {
+      "Data": "2027-01-02",
+      "Pagina": "Sistema Top60 6/7",
+      "Descrizione": "[Sistema Top60 6/7 Col.3] Q.13.72: Cagliari-Genoa (NoGol (NG)), Arsenal-Ipswich (Over 2.5), Troyes-Rennes (Gol (GG)), Nott'm Forest-Fulham (NoGol (NG)), Como-Lecce (Segno 1), Chelsea-Newcastle (Gol (GG))",
+      "Speso (€)": 0.75,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 10.29,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Cagliari^Genoa^NoGol (NG)^02/01 12:30~E0^Arsenal^Ipswich^Over 2.5^02/01 16:00~F1^Troyes^Rennes^Gol (GG)^02/01 21:00~E0^Nott'm Forest^Fulham^NoGol (NG)^02/01 16:00~I1^Como^Lecce^Segno 1^03/01 15:00~E0^Chelsea^Newcastle^Gol (GG)^03/01 15:00"
+    },
+    {
+      "Data": "2027-01-02",
+      "Pagina": "Sistema Top60 6/7",
+      "Descrizione": "[Sistema Top60 6/7 Col.4] Q.18.05: Cagliari-Genoa (NoGol (NG)), Arsenal-Ipswich (Over 2.5), Troyes-Rennes (Gol (GG)), Brighton-Man United (NoGol (NG)), Como-Lecce (Segno 1), Chelsea-Newcastle (Gol (GG))",
+      "Speso (€)": 0.75,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 13.54,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Cagliari^Genoa^NoGol (NG)^02/01 12:30~E0^Arsenal^Ipswich^Over 2.5^02/01 16:00~F1^Troyes^Rennes^Gol (GG)^02/01 21:00~E0^Brighton^Man United^NoGol (NG)^02/01 13:30~I1^Como^Lecce^Segno 1^03/01 15:00~E0^Chelsea^Newcastle^Gol (GG)^03/01 15:00"
+    },
+    {
+      "Data": "2027-01-02",
+      "Pagina": "Sistema Top60 6/7",
+      "Descrizione": "[Sistema Top60 6/7 Col.5] Q.22.56: Cagliari-Genoa (NoGol (NG)), Arsenal-Ipswich (Over 2.5), Nott'm Forest-Fulham (NoGol (NG)), Brighton-Man United (NoGol (NG)), Como-Lecce (Segno 1), Chelsea-Newcastle (Gol (GG))",
+      "Speso (€)": 0.75,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 16.92,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Cagliari^Genoa^NoGol (NG)^02/01 12:30~E0^Arsenal^Ipswich^Over 2.5^02/01 16:00~E0^Nott'm Forest^Fulham^NoGol (NG)^02/01 16:00~E0^Brighton^Man United^NoGol (NG)^02/01 13:30~I1^Como^Lecce^Segno 1^03/01 15:00~E0^Chelsea^Newcastle^Gol (GG)^03/01 15:00"
+    },
+    {
+      "Data": "2027-01-02",
+      "Pagina": "Sistema Top60 6/7",
+      "Descrizione": "[Sistema Top60 6/7 Col.6] Q.24.49: Cagliari-Genoa (NoGol (NG)), Troyes-Rennes (Gol (GG)), Nott'm Forest-Fulham (NoGol (NG)), Brighton-Man United (NoGol (NG)), Como-Lecce (Segno 1), Chelsea-Newcastle (Gol (GG))",
+      "Speso (€)": 0.75,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 18.37,
+      "Stato": "⏳ In corso",
+      "Dettagli": "I1^Cagliari^Genoa^NoGol (NG)^02/01 12:30~F1^Troyes^Rennes^Gol (GG)^02/01 21:00~E0^Nott'm Forest^Fulham^NoGol (NG)^02/01 16:00~E0^Brighton^Man United^NoGol (NG)^02/01 13:30~I1^Como^Lecce^Segno 1^03/01 15:00~E0^Chelsea^Newcastle^Gol (GG)^03/01 15:00"
+    },
+    {
+      "Data": "2027-01-02",
+      "Pagina": "Sistema Top60 6/7",
+      "Descrizione": "[Sistema Top60 6/7 Col.7] Q.19.05: Arsenal-Ipswich (Over 2.5), Troyes-Rennes (Gol (GG)), Nott'm Forest-Fulham (NoGol (NG)), Brighton-Man United (NoGol (NG)), Como-Lecce (Segno 1), Chelsea-Newcastle (Gol (GG))",
+      "Speso (€)": 0.75,
+      "Vinto (€)": 0.0,
+      "Potenziale (€)": 14.29,
+      "Stato": "⏳ In corso",
+      "Dettagli": "E0^Arsenal^Ipswich^Over 2.5^02/01 16:00~F1^Troyes^Rennes^Gol (GG)^02/01 21:00~E0^Nott'm Forest^Fulham^NoGol (NG)^02/01 16:00~E0^Brighton^Man United^NoGol (NG)^02/01 13:30~I1^Como^Lecce^Segno 1^03/01 15:00~E0^Chelsea^Newcastle^Gol (GG)^03/01 15:00"
     }
   ]
 }
